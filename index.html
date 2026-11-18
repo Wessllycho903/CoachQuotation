@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Custom Tour &amp; Charter Quotation Generator</title>
+<style>
+  :root {
+    --ink: #2b2b2b;
+    --ink-soft: #5a5f66;
+    --line: #e3e5e8;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --accent: #1f6f5c;
+    --accent-soft: #e7f2ee;
+    --wa: #25a05a;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    padding: 24px 16px 60px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header.app {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px;
+    margin-bottom: 22px;
+  }
+  header.app h1 { font-size: 22px; font-weight: 700; }
+  header.app .tag { color: var(--ink-soft); font-size: 13px; }
+  .demo-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin-bottom: 18px;
+  }
+  .demo-bar span.lbl { font-size: 13px; color: var(--ink-soft); margin-right: 4px; }
+  .demo-btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    padding: 7px 14px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  }
+  .demo-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .demo-btn:hover { border-color: var(--accent); }
+
+  section.panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; margin-bottom: 20px;
+  }
+  section.panel h2 {
+    font-size: 15px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--accent); margin-bottom: 4px;
+  }
+  section.panel .sub { font-size: 13px; color: var(--ink-soft); margin-bottom: 16px; }
+
+  .grid { display: grid; gap: 14px; }
+  .grid.cols-5 { grid-template-columns: repeat(5, 1fr); }
+  .grid.cols-6 { grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr; }
+  @media (max-width: 900px) {
+    .grid.cols-5, .grid.cols-6 { grid-template-columns: repeat(2, 1fr); }
+  }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ink-soft); }
+  label.field input, label.field select {
+    font-size: 14px; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 7px; background: #fff; color: var(--ink); width: 100%;
+    font-family: inherit;
+  }
+  label.field input:focus, label.field select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+  table.cost { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.cost th {
+    text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--ink-soft); border-bottom: 1px solid var(--line); padding: 6px 8px;
+  }
+  table.cost td { padding: 8px; border-bottom: 1px solid #f0f1f3; }
+  table.cost td.item { font-weight: 600; }
+  table.cost td .unit { display: block; font-size: 12px; color: var(--ink-soft); font-weight: 400; }
+  table.cost input.amt {
+    width: 110px; font-size: 14px; padding: 7px 10px; border: 1px solid var(--line);
+    border-radius: 7px; text-align: right; font-family: inherit;
+  }
+  table.cost input.qty {
+    width: 64px; font-size: 14px; padding: 7px 8px; border: 1px solid var(--line);
+    border-radius: 7px; text-align: right; font-family: inherit;
+  }
+  table.cost td.line-total { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  table.cost td.rm { text-align: right; color: var(--ink-soft); width: 36px; }
+
+  .totals {
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end;
+    margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line);
+  }
+  .totals .t { font-size: 13px; color: var(--ink-soft); }
+  .totals .t b { display: block; font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .totals .t.grand b { color: var(--accent); font-size: 24px; }
+  .totals .spacer { flex: 1; }
+  .margin-box { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); }
+  .margin-box input {
+    width: 72px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px;
+    text-align: right; font-size: 14px; font-family: inherit;
+  }
+
+  .summary-card {
+    border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+    max-width: 620px;
+  }
+  .summary-card .sc-head {
+    background: var(--accent); color: #fff; padding: 16px 20px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .summary-card .sc-head .brand { font-weight: 700; letter-spacing: .03em; }
+  .summary-card .sc-head .ref { font-size: 12px; opacity: .85; }
+  .summary-card .sc-body { padding: 18px 20px; }
+  .sc-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: 14px; margin-bottom: 16px; }
+  .sc-rows div span { color: var(--ink-soft); font-size: 12.5px; display: block; }
+  table.sc-cost { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 16px; }
+  table.sc-cost td { padding: 5px 0; border-bottom: 1px dotted var(--line); }
+  table.sc-cost td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .sc-total {
+    background: var(--accent-soft); border-radius: 8px; padding: 12px 16px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 6px;
+  }
+  .sc-total .amt { font-size: 24px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .sc-pp { text-align: right; font-size: 13px; color: var(--ink-soft); margin-bottom: 16px; }
+  .sc-pp b { color: var(--ink); font-size: 16px; }
+  .sc-note { font-size: 11.5px; color: var(--ink-soft); margin-top: 12px; }
+  .sc-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  button.act {
+    border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; cursor: pointer;
+    font-family: inherit; font-weight: 600;
+  }
+  button.wa { background: var(--wa); color: #fff; }
+  button.print { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  button.wa:hover { filter: brightness(.95); }
+  button.print:hover { border-color: var(--accent); color: var(--accent); }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: #fff; padding: 10px 20px; border-radius: 999px;
+    font-size: 13.5px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 50;
+  }
+  .toast.show { opacity: 1; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    section.panel { border: none; padding: 6px 0; }
+    .no-print { display: none !important; }
+    .summary-card { max-width: 100%; border: 1px solid #ccc; }
+    button.act { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <h1>Custom Tour &amp; Charter Quotation Generator</h1>
+    <span class="tag">Malaysia tours &amp; private charters · sample data only</span>
+  </header>
+
+  <div class="demo-bar no-print">
+    <span class="lbl">Load sample quote:</span>
+    <button class="demo-btn active" data-sample="0">Kuala Lumpur City Escape</button>
+    <button class="demo-btn" data-sample="1">Langkawi Island Charter</button>
+    <button class="demo-btn" data-sample="2">Cameron Highlands 3D2N</button>
+    <span class="lbl" style="margin-left:auto;font-style:italic;">All figures are made-up sample values</span>
+  </div>
+
+  <!-- SECTION 1: TRIP DETAILS -->
+  <section class="panel">
+    <h2>1 · Trip Details</h2>
+    <p class="sub">Enter or edit the booking basics. All totals below update instantly.</p>
+    <div class="grid cols-5">
+      <label class="field">Client name<input id="client" type="text"></label>
+      <label class="field">Depart<input id="dateStart" type="date"></label>
+      <label class="field">Return<input id="dateEnd" type="date"></label>
+      <label class="field">Pax<input id="pax" type="number" min="1" value="10"></label>
+      <label class="field">Destination<input id="destination" type="text"></label>
+    </div>
+    <div class="grid cols-5" style="margin-top:14px;">
+      <label class="field">Vehicle type
+        <select id="vehicle">
+          <option>10-Seater Van</option>
+          <option>20-Seater Mini Bus</option>
+          <option>40-Seater Coach</option>
+          <option>Sedan (Private Charter)</option>
+          <option>MPV (Alphard Class)</option>
+        </select>
+      </label>
+      <label class="field">Itinerary summary<input id="itinerary" type="text" placeholder="e.g. 3D2N city + Genting"></label>
+    </div>
+  </section>
+
+  <!-- SECTION 2: COSTING CALCULATOR -->
+  <section class="panel">
+    <h2>2 · Costing Calculator (RM)</h2>
+    <p class="sub">Enter unit costs and quantities. Subtotal, profit, and totals update live.</p>
+    <table class="cost">
+      <thead>
+        <tr><th>Cost item</th><th>Unit cost (RM)</th><th>Qty</th><th style="text-align:right">Line total (RM)</th></tr>
+      </thead>
+      <tbody id="costRows"></tbody>
+    </table>
+    <div class="totals">
+      <div class="t">Subtotal<b id="subtotal">RM 0.00</b></div>
+      <div class="margin-box">Profit margin
+        <input id="margin" type="number" value="15" min="0" max="100" step="1">
+        <span>%</span>
+      </div>
+      <div class="t">Profit<b id="profit">RM 0.00</b></div>
+      <div class="spacer"></div>
+      <div class="t grand">Total quotation<b id="grand">RM 0.00</b></div>
+      <div class="t">Per person<b id="perPax">RM 0.00</b></div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: CLIENT SUMMARY CARD -->
+  <section class="panel">
+    <h2>3 · Client Summary Card</h2>
+    <p class="sub">Review, print, or share the client-ready quotation.</p>
+    <div class="summary-card" id="summaryCard">
+      <div class="sc-head">
+        <span class="brand">MY TRAVEL &amp; CHARTER SDN BHD</span>
+        <span class="ref" id="quoteRef">Quotation ref.</span>
+      </div>
+      <div class="sc-body">
+        <div class="sc-rows">
+          <div><span>Client</span><b id="sClient">—</b></div>
+          <div><span>Travel dates</span><b id="sDates">—</b></div>
+          <div><span>Destination</span><b id="sDest">—</b></div>
+          <div><span>Vehicle</span><b id="sVehicle">—</b></div>
+        </div>
+        <table class="sc-cost" id="sCostLines"></table>
+        <div class="sc-total">
+          <span style="font-weight:600;">Total Quotation</span>
+          <span class="amt" id="sGrand">RM 0.00</span>
+        </div>
+        <div class="sc-pp">Per person <b id="sPerPax">RM 0.00</b> · <span id="sPaxNote">10 pax</span></div>
+        <div class="sc-note">Sample quotation generated for illustration. Prices shown are made-up figures and not real market rates. Valid for discussion only.</div>
+      </div>
+    </div>
+    <div class="sc-actions no-print">
+      <button class="act wa" id="waBtn">Share via WhatsApp</button>
+      <button class="act print" id="printBtn">Print quote</button>
+      <button class="act print" id="copyBtn">Copy summary text</button>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const COST_ITEMS = [
+  { key: "transport", label: "Transport fee",        unit: "per day, incl. driver & fuel" },
+  { key: "hotel",     label: "Hotel rooms",          unit: "per room per night" },
+  { key: "attraction",label: "Attraction tickets",   unit: "per person" },
+  { key: "meals",     label: "Meals",                unit: "per person per meal" },
+  { key: "guide",     label: "Tour guide fee",       unit: "per day" },
+];
+
+const SAMPLES = [
+  {
+    name: "Kuala Lumpur City Escape",
+    trip: { client: "Nurul Hidayah", start: "2026-12-05", end: "2026-12-07", pax: 12,
+            destination: "Kuala Lumpur & Genting Highlands", vehicle: "20-Seater Mini Bus",
+            itinerary: "3D2N KL city tour + Genting cable car + Batu Caves" },
+    costs: { transport: 850, transportQty: 3, hotel: 260, hotelQty: 6,
+             attraction: 95, attractionQty: 12, meals: 45, mealQty: 36, guide: 350, guideQty: 3 },
+    margin: 15
+  },
+  {
+    name: "Langkawi Island Charter",
+    trip: { client: "Mr. Tan Wai Loon", start: "2027-01-15", end: "2027-01-18", pax: 6,
+            destination: "Langkawi, Kedah", vehicle: "MPV (Alphard Class)",
+            itinerary: "4D3N island hopping + SkyBridge + sunset cruise" },
+    costs: { transport: 600, transportQty: 4, hotel: 380, hotelQty: 9,
+             attraction: 130, attractionQty: 6, meals: 60, mealQty: 24, guide: 300, guideQty: 4 },
+    margin: 18
+  },
+  {
+    name: "Cameron Highlands 3D2N",
+    trip: { client: "Aisha Rahman", start: "2026-11-28", end: "2026-11-30", pax: 18,
+            destination: "Cameron Highlands, Pahang", vehicle: "40-Seater Coach",
+            itinerary: "3D2N tea plantation + strawberry farm + mossy forest" },
+    costs: { transport: 1400, transportQty: 3, hotel: 220, hotelQty: 9,
+             attraction: 55, attractionQty: 18, meals: 40, mealQty: 54, guide: 380, guideQty: 3 },
+    margin: 12
+  }
+];
+
+const $ = id => document.getElementById(id);
+const fmt = n => "RM " + Number(n || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = el => parseFloat(el.value) || 0;
+
+// build costing rows
+const rowsHtml = COST_ITEMS.map(it => `
+  <tr>
+    <td class="item">${it.label}<span class="unit">${it.unit}</span></td>
+    <td class="rm">RM <input class="amt" id="c_${it.key}" type="number" min="0" step="0.01"></td>
+    <td><input class="qty" id="q_${it.key}" type="number" min="0" step="1"></td>
+    <td class="line-total" id="lt_${it.key}">RM 0.00</td>
+  </tr>`).join("");
+$("costRows").innerHTML = rowsHtml;
+
+function recalc() {
+  let subtotal = 0;
+  COST_ITEMS.forEach(it => {
+    const line = num($("c_" + it.key)) * num($("q_" + it.key));
+    subtotal += line;
+    $("lt_" + it.key).textContent = fmt(line);
+  });
+  const margin = Math.min(Math.max(num($("margin")), 0), 100);
+  const profit = subtotal * margin / 100;
+  const grand = subtotal + profit;
+  const pax = Math.max(1, Math.round(num($("pax")) || 1));
+  $("subtotal").textContent = fmt(subtotal);
+  $("profit").textContent = fmt(profit);
+  $("grand").textContent = fmt(grand);
+  $("perPax").textContent = fmt(grand / pax);
+  renderSummary(subtotal, grand, pax);
+}
+
+function dateStr(v) {
+  if (!v) return "—";
+  const d = new Date(v + "T00:00:00");
+  return d.toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function renderSummary(subtotal, grand, pax) {
+  $("sClient").textContent = $("client").value.trim() || "—";
+  $("sDates").textContent = dateStr($("dateStart").value) + " – " + dateStr($("dateEnd").value);
+  $("sDest").textContent = $("destination").value.trim() || "—";
+  $("sVehicle").textContent = $("vehicle").value;
+  $("quoteRef").textContent = "Quotation ref. Q-" + ($("client").value.trim().slice(0, 3).toUpperCase().padEnd(3, "X") || "NEW") + "-" + (($("dateStart").value || "").replaceAll("-", "").slice(2, 6) || "0000");
+  $("sCostLines").innerHTML = COST_ITEMS
+    .map(it => {
+      const line = num($("c_" + it.key)) * num($("q_" + it.key));
+      const detail = `RM ${num($("c_" + it.key)).toLocaleString()} × ${num($("q_" + it.key))}`;
+      return `<tr><td>${it.label} <span style="color:var(--ink-soft);font-size:12px;">(${detail})</span></td><td>${fmt(line)}</td></tr>`;
+    })
+    .join("") +
+    `<tr><td><b>Subtotal</b></td><td><b>${fmt(subtotal)}</b></td></tr>` +
+    `<tr><td>Profit margin (${num($("margin"))}%)</td><td>${fmt(subtotal * Math.min(Math.max(num($("margin")),0),100) / 100)}</td></tr>`;
+  $("sGrand").textContent = fmt(grand);
+  $("sPerPax").textContent = fmt(grand / pax);
+  $("sPaxNote").textContent = pax + " pax";
+}
+
+["client","dateStart","dateEnd","pax","destination","vehicle","itinerary","margin"].forEach(id =>
+  $(id).addEventListener("input", recalc));
+["client","destination"].forEach(id => $(id).addEventListener("input", () => recalc()));
+COST_ITEMS.forEach(it => {
+  $("c_" + it.key).addEventListener("input", recalc);
+  $("q_" + it.key).addEventListener("input", recalc);
+});
+
+function loadSample(i) {
+  const s = SAMPLES[i];
+  $("client").value = s.trip.client;
+  $("dateStart").value = s.trip.start;
+  $("dateEnd").value = s.trip.end;
+  $("pax").value = s.trip.pax;
+  $("destination").value = s.trip.destination;
+  $("vehicle").value = s.trip.vehicle;
+  $("itinerary").value = s.trip.itinerary;
+  $("margin").value = s.margin;
+  $("c_transport").value = s.costs.transport; $("q_transport").value = s.costs.transportQty;
+  $("c_hotel").value = s.costs.hotel;         $("q_hotel").value = s.costs.hotelQty;
+  $("c_attraction").value = s.costs.attraction; $("q_attraction").value = s.costs.attractionQty;
+  $("c_meals").value = s.costs.meals;         $("q_meals").value = s.costs.mealQty;
+  $("c_guide").value = s.costs.guide;         $("q_guide").value = s.costs.guideQty;
+  document.querySelectorAll(".demo-btn").forEach((b, j) => b.classList.toggle("active", j === i));
+  recalc();
+}
+document.querySelectorAll(".demo-btn").forEach(b =>
+  b.addEventListener("click", () => loadSample(+b.dataset.sample)));
+
+function buildShareText() {
+  const lines = [];
+  lines.push("*MY TRAVEL & CHARTER SDN BHD*");
+  lines.push("Quotation — " + $("quoteRef").textContent.replace("Quotation ref. ", ""));
+  lines.push("");
+  lines.push("Client: " + ($("client").value.trim() || "—"));
+  lines.push("Trip: " + ($("itinerary").value.trim() || "—"));
+  lines.push("Destination: " + ($("destination").value.trim() || "—"));
+  lines.push("Dates: " + dateStr($("dateStart").value) + " – " + dateStr($("dateEnd").value));
+  lines.push("Pax: " + ($("pax").value || "—") + " | Vehicle: " + $("vehicle").value);
+  lines.push("");
+  lines.push("Cost breakdown:");
+  COST_ITEMS.forEach(it => {
+    const line = num($("c_" + it.key)) * num($("q_" + it.key));
+    if (line > 0) lines.push("• " + it.label + ": " + fmt(line));
+  });
+  lines.push("");
+  lines.push("*TOTAL: " + $("grand").textContent + "*");
+  lines.push("Per person: " + $("perPax").textContent + " (" + ($("pax").value || "") + " pax)");
+  lines.push("");
+  lines.push("_Sample quotation with made-up figures for illustration only._");
+  return lines.join("\n");
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+$("waBtn").addEventListener("click", () => {
+  const text = buildShareText();
+  if (navigator.share) {
+    navigator.share({ title: "Tour Quotation", text }).catch(() => {});
+  } else {
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  }
+  toast("WhatsApp summary prepared — ready to send.");
+});
+
+$("printBtn").addEventListener("click", () => { window.print(); });
+$("copyBtn").addEventListener("click", async () => {
+  const text = buildShareText().replace(/\*/g, "").replace(/_/g, "");
+  try { await navigator.clipboard.writeText(text); toast("Summary text copied — paste into WhatsApp chat."); }
+  catch { toast("Copy failed — use Share via WhatsApp instead."); }
+});
+
+loadSample(0);
+</script>
+</body>
+</html>
