@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -60,6 +60,15 @@
   }
   label.field input:focus, label.field select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
   label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+  .pretty-date-wrap { position: relative; width: 100%; }
+  .pretty-date-wrap .date-real { position: absolute; inset: 0; opacity: 0; pointer-events: none; width: 100%; }
+  .pretty-date-wrap .date-show {
+    width: 100%; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 7px; background: #fff; color: var(--ink); font-family: inherit;
+    cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden;
+  }
+  .pretty-date-wrap .date-show:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .pretty-date-wrap .date-show:empty::before { content: attr(placeholder); color: #9aa0a6; }
 
   table.cost { width: 100%; border-collapse: collapse; font-size: 14px; }
   table.cost th {
@@ -198,6 +207,21 @@
       <label class="field">行程概要 Itinerary summary<input id="itinerary" type="text" placeholder="e.g. 5D4N 兰卡威海岛游"></label>
       <label class="field">报价编号 Quotation ref.<input id="quoteRefInput" type="text" placeholder="留空自动生成"></label>
     </div>
+    <div class="sc-section-title">👥 批次管理 Groups / Batches（分批到达或提早离开才需要填；不填 = 整团一批）</div>
+    <div style="overflow-x:auto;">
+    <table class="cost">
+      <thead>
+        <tr>
+          <th style="min-width:160px">批次名称 Batch</th><th>人数 Pax</th><th>第几天加入 Join day #</th><th>第几天离开 Leave day #</th>
+          <th>参与天数 Days</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="batchRows"></tbody>
+    </table>
+    </div>
+    <button class="add-btn" id="addBatch">+ 添加批次 Add batch</button>
+    <p class="hint" id="batchHint"></p>
+
     <div class="sc-section-title">📝 特别注明 Special requests（客人口头要求，可手动加入）</div>
     <div style="overflow-x:auto;">
     <table class="cost">
@@ -206,6 +230,26 @@
     </table>
     </div>
     <button class="add-btn" id="addReq">+ 添加要求 Add requirement</button>
+
+    <div class="sc-section-title" style="margin-top:20px;">💾 报价存档 Saved quotations（存在本浏览器，可导出备份）</div>
+    <div class="sc-actions no-print" style="margin-top:0;">
+      <button class="act" id="saveBtn" style="background:var(--accent);color:#fff;">💾 保存报价</button>
+      <button class="act" id="saveRevBtn" style="background:#b8941a;color:#fff;">📌 存为新版本 Revise+1</button>
+      <button class="act" id="exportStandaloneBtn" style="background:#2563a8;color:#fff;">📥 下载独立版（含数据）</button>
+      <button class="act" id="exportClientBtn" style="background:#0ea5a3;color:#fff;">👤 下载客人版（仅报价单）</button>
+      <button class="act" id="exportStaffBtn" style="background:#7c3aed;color:#fff;">👥 生成员工版（无内部数据）</button>
+      <button class="act print" id="newQuoteBtn">📄 开新报价单</button>
+      <button class="act print" id="exportAllBtn">⬇ 导出全部备份</button>
+      <button class="act print" id="importBtn">⬆ 导入备份文件</button>
+      <input type="file" id="importFile" accept=".json" style="display:none;">
+    </div>
+    <div style="overflow-x:auto;margin-top:10px;">
+    <table class="cost">
+      <thead><tr><th style="min-width:280px">报价 Saved quote</th><th>总额 Total</th><th>操作 Actions</th></tr></thead>
+      <tbody id="savedList"></tbody>
+    </table>
+    </div>
+    <p class="hint">修改已保存的报价后按「存为新版本 Revise+1」，编号自动递增；载入旧版可以随时回去看。「导出全部备份」把所有报价存成文件，换电脑或怕丢失时用。</p>
   </section>
 
   <!-- SECTION 2: FLIGHTS (not in auto totals) -->
@@ -225,8 +269,8 @@
       <label class="field" id="leadersCustomField" style="display:none;">自填领队人数 Leader count<input id="leadersCustom" type="number" min="0" step="1" placeholder="e.g. 5"></label>
       <label class="field">小孩/婴儿跟随成人价 Child &amp; infant follow adult price
         <select id="flightFollow">
-          <option value="yes" selected>跟随（自动 = 大人价）</option>
-          <option value="no">不跟随（手动填小孩/婴儿价）</option>
+          <option value="no" selected>不跟随（手动填小孩/婴儿价）</option>
+          <option value="yes">跟随（自动 = 大人价）</option>
         </select>
       </label>
     </div>
@@ -370,13 +414,13 @@
   <!-- SECTION 6: MEALS -->
   <section class="panel">
     <h2>6 · 餐食 Meals (Daily)</h2>
-    <p class="sub">按天填写早/午/晚餐的大人价和小孩价，自动按成人数和小孩数计算。婴儿餐免费。</p>
+    <p class="sub">每餐两个价（大人/小孩）。每餐可选计价：<b>人头</b> = 价格 × 当天在场人数；<b>桌/总</b> = 直接填这一餐的总价。婴儿餐免费。</p>
     <div style="overflow-x:auto;">
     <table class="cost">
       <thead>
         <tr>
-          <th style="width:70px">天 Day</th><th>日期 Date</th><th>早餐大人/小孩 (RM)</th><th>午餐大人/小孩 (RM)</th>
-          <th>晚餐大人/小孩 (RM)</th><th>小计 (RM)</th><th></th>
+          <th style="width:70px">天 Day</th><th>日期 Date</th><th>早餐 大人/小孩 + 方式</th><th>午餐 大人/小孩 + 方式</th>
+          <th>晚餐 大人/小孩 + 方式</th><th>小计 (RM)</th><th></th>
         </tr>
       </thead>
       <tbody id="mealRows"></tbody>
@@ -458,28 +502,37 @@
   <section class="panel">
     <h2>9 · 报价总额 Totals</h2>
     <p class="sub">机票不计入自动总账 — 在「实际机票成本」手动填入你拿到的机票价。平分人数可不同于客人数（例如 10 人团只有 9 人付费）。</p>
-    <div class="grid cols-4">
+    <div class="grid cols-2">
       <label class="field">实际机票成本 Manual flight cost (RM)
         <input id="manualFlight" type="number" min="0" step="0.01" placeholder="手动机票总价">
       </label>
       <label class="field">用于平分的人数 Splitting pax
         <input id="splitPax" type="number" min="1" step="1" placeholder="默认 = 客人数">
       </label>
-      <label class="field">手动利润 Manual profit (RM)
-        <input id="manualProfit" type="number" min="0" step="0.01" placeholder="自行输入利润额">
+    </div>
+    <div class="totals">
+      <div class="t">自动成本合计 Auto costs<b id="subtotal">RM 0.00</b></div>
+      <div class="t">+ 手动机票 + Flight<b id="subtotalWithFlight">RM 0.00</b></div>
+      <div class="spacer"></div>
+      <div class="t grand">成本总额 Total cost<b id="costTotal">RM 0.00</b></div>
+      <div class="t">Per person 人均成本<b id="perPax">RM 0.00</b><span class="hint" id="perPaxNote"></span></div>
+    </div>
+
+    <div class="sc-section-title" style="margin-top:18px;">💰 利润 Profit（看过人均成本后，自行决定每人加多少）</div>
+    <div class="grid cols-2">
+      <label class="field">每人利润 Profit per person (RM)
+        <input id="manualProfit" type="number" min="0" step="0.01" placeholder="每人加多少，自动 × 分摊人数">
       </label>
       <label class="field">利润率 Profit margin %
         <input id="margin" type="number" value="0" min="0" max="100" step="1">
       </label>
     </div>
     <div class="totals">
-      <div class="t">自动成本合计 Auto costs<b id="subtotal">RM 0.00</b></div>
-      <div class="t">+ 手动机票 + Flight<b id="subtotalWithFlight">RM 0.00</b></div>
-      <div class="t">+ 手动利润 + Profit<b id="profitManual">RM 0.00</b></div>
+      <div class="t">+ 每人利润 × 人数<b id="profitManual">RM 0.00</b></div>
       <div class="t">+ 利润率 Profit %<b id="profitPct">RM 0.00</b></div>
       <div class="spacer"></div>
       <div class="t grand">Total quotation 报价总额<b id="grand">RM 0.00</b></div>
-      <div class="t">Per person 人均<b id="perPax">RM 0.00</b><span class="hint" id="perPaxNote"></span></div>
+      <div class="t">Per person 人均报价<b id="perPaxFinal">RM 0.00</b></div>
     </div>
 
     <div class="sc-section-title" style="margin-top:18px;">👤 分摊明细 Per-person breakdown（大人/小孩/婴儿各多少钱）</div>
@@ -487,13 +540,14 @@
     <table class="cost">
       <thead>
         <tr>
-          <th>类型 Type</th><th>人数 Count</th><th>平摊部分 Shared ÷ 分摊人数</th><th>人头部分 Own (门票+餐食+早餐+机票)</th><th>每人小计 Per person</th><th>类型合计 Subtotal</th>
+          <th>批次 Batch</th><th>参与 Days</th><th>平摊 Shared</th><th>人头 Own /人</th><th>每人 Per person</th><th>批次小计 Subtotal</th>
         </tr>
       </thead>
       <tbody id="breakdownRows"></tbody>
+      <tfoot><tr><td colspan="5">分批合计（应接近报价总额）</td><td class="line-total" id="breakdownCheck">RM 0.00</td></tr></tfoot>
     </table>
     </div>
-    <p class="hint" style="margin-top:8px;">平摊部分 = 车费+导游+酒店房费+小费+矿泉水+备用开销+油费等 ÷ 分摊人数（成人+小孩；婴儿按「婴儿平摊车费」开关决定）。人头部分 = 该类型自己的门票/餐食/早餐/机票价格。婴儿无头人部分时为免费。</p>
+    <p class="hint" style="margin-top:8px;">有批次时：平摊部分 = （车费+导游+酒店房费+小费+矿泉水+备用开销+油费+利润）÷ 总人天数，每批按参与天数算；人头部分（门票/餐食/早餐）按天数平均进每批单价。没填批次 = 整团一批。</p>
   </section>
 
   <!-- SECTION 10: CLIENT SUMMARY CARD -->
@@ -564,10 +618,16 @@ const pax = () => {
   const total = adultsN() + childrenN() + infantsN();
   return total > 0 ? total : 1;
 };
-// splitting headcount for shared costs: adults + children (+ infants if sharing transport)
+// splitting headcount for shared costs: adults + children (+ infants if sharing transport).
+// When batches are filled, splitting = total batch pax (batch mode splits by person-days instead,
+// so this only affects the single-batch "Per person 人均" display).
 const splitPax = () => {
   const manual = Math.round(num($("splitPax")));
   if (manual > 0) return manual;
+  const batches = (typeof getBatches === "function") ? getBatches() : [];
+  if (batches.length && !batches[0].auto) {
+    return batches.reduce((s, b) => s + b.pax, 0) || 1;
+  }
   return adultsN() + childrenN() + ($("infantShare").value === "yes" ? infantsN() : 0) || 1;
 };
 
@@ -577,6 +637,410 @@ function dateStr(v) {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 function timeStr(v) { return v || "—"; }
+
+// ---------- Pretty date display: DD Month YYYY (custom text over native date input) ----------
+function fmtPretty(v) {
+  if (!v) return "";
+  const d = new Date(v + "T00:00:00");
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+function initPrettyDates() {
+  document.querySelectorAll('input[type="date"]').forEach(inp => {
+    if (inp.dataset.pretty === "1") return;
+    inp.dataset.pretty = "1";
+    inp.classList.add("date-real");
+    const wrap = document.createElement("div");
+    wrap.className = "pretty-date-wrap";
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    const show = document.createElement("input");
+    show.type = "text";
+    show.className = "date-show";
+    show.placeholder = "DD Month YYYY";
+    show.readOnly = false;
+    wrap.appendChild(show);
+    const sync = () => { show.value = fmtPretty(inp.value); };
+    sync();
+    inp.addEventListener("change", sync);
+    inp.addEventListener("input", sync);
+    show.addEventListener("click", () => { try { inp.showPicker && inp.showPicker(); } catch { inp.focus(); } });
+    show.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); try { inp.showPicker && inp.showPicker(); } catch { inp.focus(); } } });
+  });
+}
+document.addEventListener("DOMContentLoaded", initPrettyDates);
+// run immediately too (script is at end of body; DOMContentLoaded may have fired already)
+if (document.readyState !== "loading") initPrettyDates();
+window.addEventListener("load", initPrettyDates);
+
+// ---------- Save / Load quotations (localStorage + JSON export) ----------
+const LS_KEY = "cq_saved_quotes_v1";
+let currentQuoteId = null;
+
+function collectState() {
+  const data = { fields: {}, tables: {}, savedAt: new Date().toISOString() };
+  document.querySelectorAll("input[id], select[id], textarea[id]").forEach(el => {
+    if (!el.id) return;
+    if (el.type === "checkbox") data.fields[el.id] = el.checked;
+    else data.fields[el.id] = el.value;
+  });
+  // rows saved by field class name so structure changes never misalign values
+  data.tables = {};
+  ["flightRows","transportRows","hotelRows","guideRows","mealRows","ticketRows","accRows","contRows","reqRows","batchRows"].forEach(tid => {
+    data.tables[tid] = Array.from($(tid).querySelectorAll("tr")).map(tr =>
+      Array.from(tr.querySelectorAll("input, select")).map(inp => {
+        const key = inp.className.split(" ").find(c => c && c !== "num" && c !== "internal-input" && c !== "date-real" && c !== "date-show");
+        const val = inp.type === "checkbox" ? inp.checked : inp.value;
+        return [key, val];
+      })
+    );
+  });
+  data.checkedIncl = Array.from(document.querySelectorAll(".incl")).map(c => c.checked);
+  return data;
+}
+
+function applyState(data) {
+  if (!data) return;
+  Object.entries(data.fields || {}).forEach(([id, v]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.type === "checkbox") el.checked = v;
+    else el.value = v;
+  });
+  const tidMap = { flightRows: flightRowHtml, transportRows: transportRowHtml, hotelRows: hotelRowHtml,
+                   guideRows: guideRowHtml, mealRows: mealRowHtml, ticketRows: ticketRowHtml,
+                   accRows: accRowHtml, contRows: contRowHtml, reqRows: reqRowHtml, batchRows: batchRowHtml };
+  Object.entries(data.tables || {}).forEach(([tid, rows]) => {
+    const mk = tidMap[tid];
+    if (!mk || !Array.isArray(rows)) return;
+    const body = $(tid);
+    body.innerHTML = "";
+    rows.forEach(cells => {
+      body.insertAdjacentHTML("beforeend", mk());
+      const tr = body.lastElementChild;
+      const inputs = Array.from(tr.querySelectorAll("input, select"));
+      const byKey = {};
+      inputs.forEach(inp => {
+        const key = inp.className.split(" ").find(c => c && c !== "num" && c !== "internal-input" && c !== "date-real" && c !== "date-show");
+        if (key) byKey[key] = inp;
+      });
+      cells.forEach(cell => {
+        if (!Array.isArray(cell) || !cell[0]) return;
+        const [key, val] = cell;
+        const inp = byKey[key];
+        if (!inp) return;
+        if (inp.type === "checkbox") inp.checked = val;
+        else inp.value = val;
+      });
+    });
+  });
+  if (Array.isArray(data.checkedIncl)) {
+    document.querySelectorAll(".incl").forEach((c, i) => { if (i < data.checkedIncl.length) c.checked = data.checkedIncl[i]; });
+  }
+  if ($("leaders").value === "__custom") $("leadersCustomField").style.display = "";
+  if ($("vehicle").value === "__custom" || $("vehicle").value in VEHICLE_LABELS) $("customVehicleField").style.display = "";
+  renumberAll();
+  initPrettyDates();
+  recalc();
+}
+
+function loadSavedList() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); }
+  catch { return []; }
+}
+function persistList(list) { localStorage.setItem(LS_KEY, JSON.stringify(list)); }
+
+function saveCurrent(isRevision) {
+  // silent quick-save (isRevision=false) vs. formal revision with a red-note prompt (isRevision=true)
+  let note = "";
+  if (isRevision) {
+    note = prompt("📌 这次修改了什么？（会以红字记录在存档列表）", "");
+    if (note === null) return; // cancelled
+  }
+  note = note.trim();
+  const list = loadSavedList();
+  const now = new Date();
+  if (currentQuoteId) {
+    const rec = list.find(q => q.id === currentQuoteId);
+    if (rec) {
+      // always bump revision on any save so numbering stays sequential: 1 → 2 → 3 …
+      if (isRevision || (rec.rev || 1) >= 1) rec.rev = (rec.rev || 1) + 1;
+      rec.data = collectState();
+      rec.savedAt = now.toISOString();
+      rec.title = $("tourTitle").value.trim() || rec.title;
+      rec.grand = $("grand").textContent;
+      rec.note = note.trim();
+      persistList(list);
+      refreshSavedList();
+      toast(isRevision ? `已保存为 Revise ${rec.rev}` : "已更新保存");
+      return;
+    }
+  }
+  const rec = {
+    id: "q" + Date.now(),
+    rev: 1,
+    title: $("tourTitle").value.trim() || "未命名报价",
+    grand: $("grand").textContent,
+    savedAt: now.toISOString(),
+    note: note.trim(),
+    data: collectState()
+  };
+  currentQuoteId = rec.id;
+  list.unshift(rec);
+  persistList(list);
+  refreshSavedList();
+  toast("报价已保存（Revise 1）");
+}
+
+function loadQuote(id) {
+  const rec = loadSavedList().find(q => q.id === id);
+  if (!rec) return;
+  applyState(rec.data);
+  currentQuoteId = id;
+  refreshSavedList();
+  toast(`已载入：${rec.title} (Revise ${rec.rev})`);
+}
+
+function startNewQuote() {
+  try {
+    currentQuoteId = null;
+    loadSample();
+    try { localStorage.removeItem(LS_DRAFT); } catch {}
+    toast("已开新报价单（空白默认）");
+  } catch (e) {
+    toast("开新报价单出错：" + e.message + " @ " + (e.stack || "").split("\n")[1]);
+    console.error("startNewQuote failed:", e);
+  }
+}
+
+// auto-save working state so accidental close doesn't lose the form
+// v3: key bumped when table structures or save format change so old drafts (misaligned) are discarded
+const LS_DRAFT = "cq_draft_v4";
+let draftTimer = null;
+function scheduleDraftSave() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try { localStorage.setItem(LS_DRAFT, JSON.stringify(collectState())); } catch {}
+  }, 800);
+}
+
+function deleteQuote(id) {
+  if (!confirm("确定删除这份报价记录？")) return;
+  persistList(loadSavedList().filter(q => q.id !== id));
+  if (currentQuoteId === id) currentQuoteId = null;
+  refreshSavedList();
+}
+
+function exportQuote(id) {
+  const rec = loadSavedList().find(q => q.id === id);
+  if (!rec) return;
+  const blob = new Blob([JSON.stringify(rec, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${rec.title.replace(/[^\w\u4e00-\u9fff]+/g, "_")}_R${rec.rev}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function exportAll() {
+  const blob = new Blob([JSON.stringify(loadSavedList(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "quotation_backup_all.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ---------- Standalone export: tool + full version history in one HTML file ----------
+function exportStandalone() {
+  // grab the page source from the live DOM (works on file:// where fetch is blocked)
+  const src = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+  const payload = {
+    cq_standalone: true,
+    exportedAt: new Date().toISOString(),
+    saved: loadSavedList(),
+    draft: (() => { try { return JSON.parse(localStorage.getItem(LS_DRAFT) || "null"); } catch { return null; } })()
+  };
+  // embed as a script block the standalone copy reads on startup
+  const embed = `<script id="cq-embedded-data" type="application/json">${JSON.stringify(payload).replace(/<\/script/gi, "<\\/script")}<\/script>`;
+  let out;
+  // strip any previously embedded block so versions don't stack.
+  // strict pattern: real embedded blocks start with {"cq_standalone" — the similar-looking
+  // string literal inside exportStandalone's source must NOT be matched (it would eat the main script).
+  const cleaned = src.replace(/<script id="cq-embedded-data" type="application\/json">\{"cq_standalone"[\s\S]{0,2000000}?"\}"<\/script>/i, "");
+  if (cleaned.includes('<div class="toast" id="toast">')) {
+    out = cleaned.replace('<div class="toast" id="toast">', embed + '\n<div class="toast" id="toast">');
+  } else {
+    out = cleaned + "\n" + embed;
+  }
+  const blob = new Blob([out], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const title = ($("tourTitle").value.trim() || "quotation").replace(/[^\w\u4e00-\u9fff]+/g, "_");
+  const isStandalone = !!document.getElementById("cq-embedded-data");
+  a.download = `${title}_${$("grand").textContent.replace(/[^\d.,]/g, "")}${isStandalone ? "_updated" : ""}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(isStandalone ? "新文件已下载 — 请用它替换旧文件，修改才保存进文件" : "独立版已下载：双击打开即含全部版本数据");
+}
+$("exportStandaloneBtn").addEventListener("click", exportStandalone);
+
+// ---------- Client-facing export: summary card only, no internals/history ----------
+function exportClient() {
+  const card = $("summaryCard").outerHTML;
+  const html = `<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quotation — ${$("tourTitle").value.trim() || "Tour"}</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif; background: #f6f7f9; color: #2b2b2b; padding: 24px 16px 60px; line-height: 1.5; margin: 0; }
+  .summary-card { border: 1px solid #e3e5e8; border-radius: 10px; overflow: hidden; max-width: 680px; margin: 0 auto; background: #fff; }
+  .sc-head { background: #1f6f5c; color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .sc-head .brand { font-weight: 700; letter-spacing: .03em; }
+  .sc-head .ref { font-size: 12px; opacity: .85; }
+  .sc-body { padding: 18px 20px; }
+  .sc-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: 14px; margin-bottom: 16px; }
+  .sc-rows div span { color: #5a5f66; font-size: 12.5px; display: block; }
+  .sc-section-title { font-size: 13px; font-weight: 700; color: #1f6f5c; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  table.sc-cost { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+  table.sc-cost td { padding: 5px 4px; border-bottom: 1px dotted #e3e5e8; vertical-align: top; }
+  table.sc-cost td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sc-sub { color: #5a5f66; font-size: 12px; }
+  .sc-total { background: #e7f2ee; border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .sc-total .amt { font-size: 24px; font-weight: 700; color: #1f6f5c; }
+  .sc-pp { text-align: right; font-size: 13px; color: #5a5f66; margin-top: 8px; }
+  .sc-pp b { color: #2b2b2b; font-size: 16px; }
+  .sc-note { font-size: 11.5px; color: #5a5f66; margin-top: 12px; }
+  @media print { body { background: #fff; padding: 0; } .summary-card { border: none; max-width: 100%; } }
+</style>
+</head>
+<body>
+${card}
+</body>
+</html>`;
+  const blob = new Blob([html], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const title = ($("tourTitle").value.trim() || "quotation").replace(/[^\w\u4e00-\u9fff]+/g, "_");
+  a.download = `报价单_${title}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("客人版已下载 — 只含报价单，无内部数据");
+}
+$("exportClientBtn").addEventListener("click", exportClient);
+
+// ---------- Staff version: internal costs/contacts/profit/export removed ----------
+function exportStaff() {
+  const src = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+  // staff version embeds the CURRENT form data so the employee sees this quote's numbers
+  const payload = {
+    cq_standalone: true,
+    staff: true,
+    exportedAt: new Date().toISOString(),
+    saved: [{
+      id: "staff_" + Date.now(),
+      rev: 1,
+      title: $("tourTitle").value.trim() || "未命名报价",
+      grand: $("grand").textContent,
+      savedAt: new Date().toISOString(),
+      note: "",
+      data: collectState()
+    }],
+    draft: null
+  };
+  const embed = `<script id="cq-embedded-data" type="application/json">${JSON.stringify(payload).replace(/<\/script/gi, "<\\/script")}<\/script>`;
+  // strip previously embedded REAL data blocks only — the literal string in exportStandalone's
+  // source code looks similar but is followed by "${JSON..." not "{...}", so require a JSON object start
+  // and a short, single-line block to avoid eating the main script.
+  let out = src
+    .replace(/<script id="cq-embedded-data" type="application\/json">\{"cq_standalone"[\s\S]{0,2000000}?"\}"<\/script>/i, "")
+    .replace(/<script id="cq-staff-flag" type="application\/json">\{[\s\S]{0,2000}?\}<\/script>/i, "");
+  const cssHide = `<style id="cq-staff-css">
+    th.internal, td.internal, .internal-tag { display: none !important; }
+    input.internal-input { display: none !important; }
+    #exportStandaloneBtn, #exportClientBtn, #exportAllBtn, #importBtn, #exportStaffBtn { display: none !important; }
+  </style>`;
+  const marker = embed + cssHide;
+  if (out.includes('<div class="toast" id="toast">')) {
+    out = out.replace('<div class="toast" id="toast">', marker + '\n<div class="toast" id="toast">');
+  } else {
+    out = out + "\n" + marker;
+  }
+  const blob = new Blob([out], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const title = ($("tourTitle").value.trim() || "quotation").replace(/[^\w\u4e00-\u9fff]+/g, "_");
+  a.download = `员工版_${title}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("员工版已下载 — 含该团报价数据，内部本钱/对接/利润已移除");
+}
+$("exportStaffBtn").addEventListener("click", exportStaff);
+
+function importQuotesFile() {
+  $("importFile").click();
+}
+function handleImportFile(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      const list = loadSavedList();
+      let count = 0;
+      (Array.isArray(parsed) ? parsed : [parsed]).forEach(rec => {
+        if (rec && rec.id && rec.data) {
+          if (list.some(q => q.id === rec.id)) rec.id = "q" + Date.now() + Math.floor(Math.random() * 999);
+          list.unshift(rec);
+          count++;
+        }
+      });
+      persistList(list);
+      refreshSavedList();
+      toast(`导入完成（${count} 份）`);
+    } catch { toast("导入失败：文件格式不对"); }
+    ev.target.value = "";
+  };
+  reader.readAsText(file);
+}
+
+function refreshSavedList() {
+  const list = loadSavedList();
+  const box = $("savedList");
+  if (!list.length) {
+    box.innerHTML = `<tr><td colspan="5" class="hint">还没有保存的报价。填好报价后按「💾 保存报价」。</td></tr>`;
+    return;
+  }
+  box.innerHTML = list.map(q => {
+    const d = new Date(q.savedAt);
+    const ds = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + " " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    return `<tr>
+      <td><b>${q.title}</b><br><span class="hint">Revise ${q.rev} · ${ds}</span>${q.note ? `<br><span style="color:#c0392b;font-size:12px;">✏️ ${q.note}</span>` : ""}</td>
+      <td class="line-total">${q.grand}</td>
+      <td style="white-space:nowrap;">
+        <button class="del-btn" style="color:var(--accent);border-color:var(--accent);" onclick="loadQuote('${q.id}')">载入</button>
+        <button class="del-btn" onclick="exportQuote('${q.id}')">导出</button>
+        <button class="del-btn" onclick="editNote('${q.id}')">改记录</button>
+        <button class="del-btn" onclick="deleteQuote('${q.id}')">删除</button>
+      </td>
+    </tr>`;
+  }).join("");
+}
+window.editNote = function(id) {
+  const list = loadSavedList();
+  const rec = list.find(q => q.id === id);
+  if (!rec) return;
+  const note = prompt("✏️ 修改记录（红字显示）：", rec.note || "");
+  if (note === null) return;
+  rec.note = note.trim();
+  persistList(list);
+  refreshSavedList();
+};
+window.loadQuote = loadQuote;
+window.deleteQuote = deleteQuote;
+window.exportQuote = exportQuote;
 
 // ---------- generic helpers ----------
 function dayCell() { return `<td class="day-badge">第 天</td>`; }
@@ -589,9 +1053,9 @@ window.delRow = btn => {
 };
 function renumber(tbody) {
   if (!tbody) return;
-  // Day numbers derive from dates when set: same date = same day number,
-  // so two vehicles on one day both show "第 1 天". Rows without a date
-  // fall back to their row position.
+  // Day numbers follow row order by default (row 1 = day 1).
+  // Same-date rows share the same day number (e.g. two vehicles on one day),
+  // but out-of-order dates do NOT resequence rows.
   const trs = Array.from(tbody.querySelectorAll("tr"));
   const dateSel = trs.some(tr => tr.querySelector(".t_date"))
     ? ".t_date"
@@ -600,18 +1064,17 @@ function renumber(tbody) {
     trs.forEach((tr, i) => { const b = tr.querySelector(".day-badge"); if (b) b.textContent = `第 ${i + 1} 天`; });
     return;
   }
-  const uniqueDates = [];
+  const dateToDay = {}; // first appearance order
   trs.forEach(tr => {
     const v = tr.querySelector(dateSel)?.value;
-    if (v && !uniqueDates.includes(v)) uniqueDates.push(v);
+    if (v && !(v in dateToDay)) dateToDay[v] = Object.keys(dateToDay).length + 1;
   });
-  uniqueDates.sort();
   trs.forEach((tr, i) => {
     const b = tr.querySelector(".day-badge");
     if (!b) return;
     const v = tr.querySelector(dateSel)?.value;
-    if (v) {
-      b.textContent = `第 ${uniqueDates.indexOf(v) + 1} 天`;
+    if (v && dateToDay[v] !== undefined) {
+      b.textContent = `第 ${dateToDay[v]} 天`;
     } else {
       b.textContent = `第 ${i + 1} 天`;
     }
@@ -623,6 +1086,7 @@ function renumberAll() {
 function addRowTo(tbodyId, rowHtml) {
   $(tbodyId).insertAdjacentHTML("beforeend", rowHtml());
   renumber($(tbodyId));
+  if (typeof initPrettyDates === "function") initPrettyDates();
   recalc();
 }
 function fillDaily(tbodyId, rowHtml) {
@@ -653,12 +1117,19 @@ function flightRowHtml() {
         <input class="f_check" type="text" style="width:80px;" placeholder="托运 ×件">
         <input class="f_checkkg" type="text" style="width:60px;" placeholder="kg">
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:13px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;align-items:center;">
         <label class="chk"><input type="checkbox" class="f_seat"> 座位选位</label>
+        <input class="num f_seat_fee" type="number" min="0" step="0.01" style="width:70px;" placeholder="费用/人" title="座位选位每人费用">
         <label class="chk"><input type="checkbox" class="f_meal"> 飞机餐</label>
+        <input class="num f_meal_fee" type="number" min="0" step="0.01" style="width:70px;" placeholder="费用/人" title="飞机餐每人费用">
         <label class="chk"><input type="checkbox" class="f_bag"> 含托运</label>
+        <input class="num f_bag_fee" type="number" min="0" step="0.01" style="width:70px;" placeholder="费用/人" title="托运每人费用">
       </div>
-      <input class="f_extra" type="text" style="margin-top:6px;" placeholder="加服务费 / 加松动费用 / 其他说明">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center;">
+        <input class="num f_service_fee" type="number" min="0" step="0.01" style="width:80px;" placeholder="服务费/人">
+        <input class="num f_flex_fee" type="number" min="0" step="0.01" style="width:80px;" placeholder="松动费/人">
+        <input class="f_note" type="text" style="flex:1;min-width:120px;" placeholder="备注（不计算）">
+      </div>
     </td>
     ${delCell()}
   </tr>`;
@@ -676,9 +1147,14 @@ function flightTotalValue() {
   const A = num($("adults")) || pax(), C = num($("children")), I = num($("infants"));
   let sum = 0;
   $("flightRows").querySelectorAll("tr").forEach(tr => {
-    sum += num(tr.querySelector(".f_price")) * (A + heads)
-         + num(tr.querySelector(".f_price_c")) * C
-         + num(tr.querySelector(".f_price_i")) * I;
+    const perHeadExtras = num(tr.querySelector(".f_seat_fee")) * (tr.querySelector(".f_seat").checked ? 1 : 0)
+      + num(tr.querySelector(".f_meal_fee")) * (tr.querySelector(".f_meal").checked ? 1 : 0)
+      + num(tr.querySelector(".f_bag_fee")) * (tr.querySelector(".f_bag").checked ? 1 : 0)
+      + num(tr.querySelector(".f_service_fee"))
+      + num(tr.querySelector(".f_flex_fee"));
+    sum += (num(tr.querySelector(".f_price")) + perHeadExtras) * (A + heads)
+         + (num(tr.querySelector(".f_price_c")) + perHeadExtras) * C
+         + (num(tr.querySelector(".f_price_i")) + perHeadExtras) * I;
   });
   return sum;
 }
@@ -690,11 +1166,18 @@ function flightInclusionText(tr) {
   const checkKg = tr.querySelector(".f_checkkg").value.trim();
   if (cabin || cabinKg) parts.push(`手提行李 ${cabin || "—"}件 ${cabinKg || "—"}kg`);
   if (check || checkKg) parts.push(`托运行李 ${check || "—"}件 ${checkKg || "—"}kg`);
-  if (tr.querySelector(".f_seat").checked) parts.push("含座位选位");
-  if (tr.querySelector(".f_meal").checked) parts.push("含飞机餐");
-  if (tr.querySelector(".f_bag").checked) parts.push("含托运费");
-  const extra = tr.querySelector(".f_extra").value.trim();
-  if (extra) parts.push(extra);
+  const seatFee = num(tr.querySelector(".f_seat_fee"));
+  if (tr.querySelector(".f_seat").checked) parts.push(seatFee > 0 ? `含座位选位 (${fmt(seatFee)}/人)` : "含座位选位");
+  const mealFee = num(tr.querySelector(".f_meal_fee"));
+  if (tr.querySelector(".f_meal").checked) parts.push(mealFee > 0 ? `含飞机餐 (${fmt(mealFee)}/人)` : "含飞机餐");
+  const bagFee = num(tr.querySelector(".f_bag_fee"));
+  if (tr.querySelector(".f_bag").checked) parts.push(bagFee > 0 ? `含托运费 (${fmt(bagFee)}/人)` : "含托运费");
+  const svc = num(tr.querySelector(".f_service_fee"));
+  if (svc > 0) parts.push(`服务费 ${fmt(svc)}/人`);
+  const flex = num(tr.querySelector(".f_flex_fee"));
+  if (flex > 0) parts.push(`松动费用 ${fmt(flex)}/人`);
+  const note = tr.querySelector(".f_note")?.value.trim();
+  if (note) parts.push(note);
   return parts.join(" · ");
 }
 
@@ -703,8 +1186,8 @@ const transportRowHtml = () => `
   <tr>
     ${dayCell()}
     <td><input class="t_date" type="date"></td>
-    <td><input class="t_from" type="time"></td>
-    <td><input class="t_to" type="time"></td>
+    <td><input class="t_from" type="time" value="07:00"></td>
+    <td><input class="t_to" type="time" value="22:00"></td>
     <td><input class="t_route" type="text" placeholder="e.g. 机场 → 酒店 → 巨鹰广场 → 珍南海滩"></td>
     <td><input class="num t_price" type="number" min="0" step="0.01" style="width:100px;"></td>
     <td class="internal"><input class="num internal-input t_cost" type="number" min="0" step="0.01" style="width:90px;"></td>
@@ -742,8 +1225,8 @@ const guideRowHtml = () => `
     ${dayCell()}
     <td><input class="g_date" type="date"></td>
     <td><select class="g_lang">${guideLangOptions.map(l => `<option>${l}</option>`).join("")}</select></td>
-    <td><input class="g_from" type="time"></td>
-    <td><input class="g_to" type="time"></td>
+    <td><input class="g_from" type="time" value="07:00"></td>
+    <td><input class="g_to" type="time" value="22:00"></td>
     <td><input class="num g_price" type="number" min="0" step="0.01" style="width:100px;"></td>
     ${delCell()}
   </tr>`;
@@ -756,9 +1239,27 @@ const mealRowHtml = () => `
   <tr>
     ${dayCell()}
     <td><input class="m_date" type="date"></td>
-    <td><input class="num m_bf" type="number" min="0" step="0.01" style="width:70px;" title="早餐大人价"><input class="num m_bf_c" type="number" min="0" step="0.01" style="width:70px;margin-top:4px;" title="早餐小孩价"></td>
-    <td><input class="num m_lunch" type="number" min="0" step="0.01" style="width:70px;" title="午餐大人价"><input class="num m_lunch_c" type="number" min="0" step="0.01" style="width:70px;margin-top:4px;" title="午餐小孩价"></td>
-    <td><input class="num m_dinner" type="number" min="0" step="0.01" style="width:70px;" title="晚餐大人价"><input class="num m_dinner_c" type="number" min="0" step="0.01" style="width:70px;margin-top:4px;" title="晚餐小孩价"></td>
+    <td>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <input class="num m_bf" type="number" min="0" step="0.01" style="width:60px;" title="早餐大人价">
+        <input class="num m_bf_c" type="number" min="0" step="0.01" style="width:60px;" title="早餐小孩价">
+        <select class="m_bf_mode" title="早餐计价：人头=×人数，桌=直接总价"><option value="pp">人头</option><option value="tb">桌/总</option></select>
+      </div>
+    </td>
+    <td>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <input class="num m_lunch" type="number" min="0" step="0.01" style="width:60px;" title="午餐大人价">
+        <input class="num m_lunch_c" type="number" min="0" step="0.01" style="width:60px;" title="午餐小孩价">
+        <select class="m_lunch_mode" title="午餐计价：人头=×人数，桌=直接总价"><option value="pp">人头</option><option value="tb">桌/总</option></select>
+      </div>
+    </td>
+    <td>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <input class="num m_dinner" type="number" min="0" step="0.01" style="width:60px;" title="晚餐大人价">
+        <input class="num m_dinner_c" type="number" min="0" step="0.01" style="width:60px;" title="晚餐小孩价">
+        <select class="m_dinner_mode" title="晚餐计价：人头=×人数，桌=直接总价"><option value="pp">人头</option><option value="tb">桌/总</option></select>
+      </div>
+    </td>
     <td class="line-total m_sub">RM 0.00</td>
     ${delCell()}
   </tr>`;
@@ -806,6 +1307,113 @@ const reqRowHtml = () => `
   </tr>`;
 function addReq() { addRowTo("reqRows", reqRowHtml); }
 $("addReq").addEventListener("click", addReq);
+
+// ---------- Batches (split arrivals / early departures) ----------
+const batchRowHtml = () => `
+  <tr>
+    <td><input class="b_name" type="text" placeholder="e.g. 第一批"></td>
+    <td><input class="num b_pax" type="number" min="0" step="1" style="width:70px;"></td>
+    <td><input class="num b_join" type="number" min="1" step="1" style="width:70px;" title="第几天加入，留空=第1天"></td>
+    <td><input class="num b_leave" type="number" min="1" step="1" style="width:70px;" title="第几天离开，留空=行程最后一天"></td>
+    <td class="line-total b_days">—</td>
+    ${delCell()}
+  </tr>`;
+function addBatch() { addRowTo("batchRows", batchRowHtml); }
+$("addBatch").addEventListener("click", addBatch);
+
+// Returns array of batches: [{name, pax, joinDay, leaveDay, days}]
+// If no batches filled, returns one batch = all pax for whole trip.
+function getBatches() {
+  const totalDays = Math.max(1, Math.round(num($("transportDays")) || 1));
+  const rows = Array.from($("batchRows").querySelectorAll("tr"));
+  const filled = rows.filter(tr => Math.round(num(tr.querySelector(".b_pax"))) > 0);
+  if (!filled.length) {
+    const P = adultsN() + childrenN();
+    if (P <= 0) return [];
+    return [{ name: "全团", pax: P, joinDay: 1, leaveDay: totalDays, days: totalDays, auto: true }];
+  }
+  return filled.map((tr, i) => {
+    const paxN = Math.round(num(tr.querySelector(".b_pax")));
+    const join = Math.max(1, Math.round(num(tr.querySelector(".b_join")) || 1));
+    const leave = Math.min(totalDays, Math.round(num(tr.querySelector(".b_leave")) || totalDays));
+    const name = tr.querySelector(".b_name").value.trim() || `第${i + 1}批`;
+    return { name, pax: paxN, joinDay: join, leaveDay: leave, days: Math.max(0, leave - join + 1), auto: false };
+  });
+}
+
+function updateBatchHint() {
+  const hint = $("batchHint");
+  const batches = getBatches();
+  // update the per-batch days cell
+  Array.from($("batchRows").querySelectorAll("tr")).forEach((tr, i) => {
+    const b = batches[i];
+    const cell = tr.querySelector(".b_days");
+    if (cell) cell.textContent = b ? `${b.days} 天` : "—";
+  });
+  if (!hint) return;
+  if (!batches.length || batches[0].auto) { hint.textContent = ""; return; }
+  const sum = batches.reduce((s, b) => s + b.pax, 0);
+  const total = adultsN() + childrenN();
+  if (total > 0 && sum !== total) {
+    hint.innerHTML = `<span style="color:#c0392b;font-weight:600;">⚠ 批次人数总和 ${sum} ≠ 总人数 ${total}，请检查每批人数（每批只填自己的人数，所有批次加总应等于全团人数）</span>`;
+  } else {
+    hint.innerHTML = `<span style="color:var(--accent);">✓ 批次人数总和 ${sum} = 总人数 ${total}</span>`;
+  }
+}
+
+// headcount present on a given day (day = 1-based day number)
+function paxOnDay(day) {
+  const batches = getBatches();
+  if (batches.length && !batches[0].auto) {
+    return batches.reduce((s, b) => s + ((day >= b.joinDay && day <= b.leaveDay) ? b.pax : 0), 0);
+  }
+  return adultsN() + childrenN() || pax();
+}
+
+// split headcount on a given day into adults/children (per batch composition)
+function paxOnDaySplit(day) {
+  const batches = getBatches();
+  const total = adultsN() + childrenN();
+  if (batches.length && !batches[0].auto) {
+    let present = 0;
+    batches.forEach(b => { if (day >= b.joinDay && day <= b.leaveDay) present += b.pax; });
+    // distribute adults/children proportionally to total composition
+    if (total <= 0) return { a: 0, c: 0 };
+    const ratio = present / total;
+    let a = Math.round((adultsN() || 0) * ratio);
+    return { a, c: present - a };
+  }
+  return { a: adultsN() || 0, c: childrenN() || 0 };
+}
+
+// day-index map: row order decides day number (row 1 = day 1).
+// A row's date matching a transport date can refine the mapping, but if
+// dates are missing or mismatched we fall back to row position.
+function dayIndexMap() {
+  const map = [];
+  $("transportRows").querySelectorAll("tr").forEach(tr => {
+    const v = tr.querySelector(".t_date")?.value;
+    if (v && !map.includes(v)) map.push(v);
+  });
+  return map; // index+1 = day number
+}
+function rowDayNumber(dateInput, rowIndex) {
+  const v = dateInput?.value;
+  if (v) {
+    const idx = dayIndexMap().indexOf(v);
+    if (idx >= 0) return idx + 1;
+  }
+  return null; // caller falls back to row position
+}
+
+// per-row headcount override: uses .qty_a / .qty_c / .qty_pax fields if filled
+function rowHeadcount(tr, cls, type) {
+  const ov = num(tr.querySelector(cls));
+  if (ov > 0) return ov;
+  if (type === "adult") return adultsN() || pax();
+  if (type === "child") return childrenN();
+  return paxOnDay(0);
+}
 
 // ---------- Vehicle select ----------
 const VEHICLE_LABELS = {
@@ -885,10 +1493,11 @@ function recalc() {
   $("transportCostTotal").textContent = fmt(transportCost);
 
   let hotelSum = 0, hotelCost = 0, bfAdult = 0, bfChild = 0;
-  const HA = num($("adults")) || pax(), HC = num($("children"));
-  $("hotelRows").querySelectorAll("tr").forEach(tr => {
+  $("hotelRows").querySelectorAll("tr").forEach((tr, i) => {
     const line = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_rooms"));
-    const bfA = num(tr.querySelector(".h_bf")) * HA, bfC = num(tr.querySelector(".h_bf_c")) * HC;
+    const dayNum = rowDayNumber(tr.querySelector(".h_date"), i) || (i + 1);
+    const split = paxOnDaySplit(dayNum);
+    const bfA = num(tr.querySelector(".h_bf")) * split.a, bfC = num(tr.querySelector(".h_bf_c")) * split.c;
     hotelSum += line;
     bfAdult += bfA; bfChild += bfC;
     hotelCost += num(tr.querySelector(".h_cost")) * num(tr.querySelector(".h_rooms")) + bfA + bfC;
@@ -904,24 +1513,35 @@ function recalc() {
   $("guideTotal").textContent = fmt(guideSum);
 
   let mealSum = 0, mealAdult = 0, mealChild = 0;
-  const MA = num($("adults")) || pax(), MC = num($("children"));
-  $("mealRows").querySelectorAll("tr").forEach(tr => {
-    const aLine = (num(tr.querySelector(".m_bf")) + num(tr.querySelector(".m_lunch")) + num(tr.querySelector(".m_dinner"))) * MA;
-    const cLine = (num(tr.querySelector(".m_bf_c")) + num(tr.querySelector(".m_lunch_c")) + num(tr.querySelector(".m_dinner_c"))) * MC;
-    mealAdult += aLine; mealChild += cLine;
-    mealSum += aLine + cLine;
-    tr.querySelector(".m_sub").textContent = fmt(aLine + cLine);
+  $("mealRows").querySelectorAll("tr").forEach((tr, i) => {
+    const dayNum = rowDayNumber(tr.querySelector(".m_date"), i) || (i + 1);
+    const split = paxOnDaySplit(dayNum);
+    // per-meal pricing mode: pp = per head (price × pax), tb = table/total (amount taken as-is)
+    const mealCost = (aSel, cSel, mSel) => {
+      const a = num(tr.querySelector(aSel)), c = num(tr.querySelector(cSel));
+      const mode = tr.querySelector(mSel).value;
+      if (mode === "tb") return a + c; // flat amount typed in
+      return a * split.a + c * split.c;
+    };
+    const aLine = mealCost(".m_bf", ".m_bf_c", ".m_bf_mode")
+               + mealCost(".m_lunch", ".m_lunch_c", ".m_lunch_mode")
+               + mealCost(".m_dinner", ".m_dinner_c", ".m_dinner_mode");
+    mealAdult += aLine; mealChild += 0;
+    mealSum += aLine;
+    tr.querySelector(".m_sub").textContent = fmt(aLine);
   });
   $("mealTotal").textContent = fmt(mealSum);
 
   let ticketSum = 0, ticketCost = 0, ticketAdult = 0, ticketChild = 0;
-  const TA = num($("adults")) || pax(), TC = num($("children"));
-  $("ticketRows").querySelectorAll("tr").forEach(tr => {
-    const aLine = num(tr.querySelector(".k_price")) * TA;
-    const cLine = num(tr.querySelector(".k_price_c")) * TC;
+  $("ticketRows").querySelectorAll("tr").forEach((tr, i) => {
+    // tickets have no date; use total headcount (adults + children). Infants free.
+    const split = paxOnDaySplit(1); // day 1 presence = full batch totals when no batches
+    const aTotal = adultsN() || pax(), cTotal = childrenN();
+    const aLine = num(tr.querySelector(".k_price")) * aTotal;
+    const cLine = num(tr.querySelector(".k_price_c")) * cTotal;
     ticketAdult += aLine; ticketChild += cLine;
     ticketSum += aLine + cLine;
-    ticketCost += num(tr.querySelector(".k_cost")) * (TA + TC);
+    ticketCost += num(tr.querySelector(".k_cost")) * (aTotal + cTotal);
     tr.querySelector(".k_sub").textContent = fmt(aLine + cLine);
   });
   $("ticketTotal").textContent = fmt(ticketSum);
@@ -933,7 +1553,8 @@ function recalc() {
   $("accTotal").textContent = fmt(accSum);
 
   const A = adultsN(), C = childrenN(), I = infantsN();
-  const tips = num($("tipsPerPaxDay")) * num($("tipsDays")) * (A + C);
+  // tipping: per-pax-per-day × days × splitting headcount (same base as the grand total split)
+  const tips = num($("tipsPerPaxDay")) * num($("tipsDays")) * SP;
   $("tipsPreview").textContent = fmt(tips);
   const water = num($("waterPerDay")) * num($("waterDays"));
   $("waterPreview").textContent = fmt(water);
@@ -947,33 +1568,72 @@ function recalc() {
   const autoSubtotal = transportSum + hotelSum + guideSum + mealSum + ticketSum + extraSum;
   const manualFlight = num($("manualFlight"));
   const costWithFlight = autoSubtotal + manualFlight;
-  const manualProfit = num($("manualProfit"));
+  // manual profit is PER PERSON: total profit = per-person amount × splitting headcount
+  const manualProfitPP = num($("manualProfit"));
+  const manualProfit = manualProfitPP * SP;
   const margin = Math.min(Math.max(num($("margin")), 0), 100);
   const profitPct = costWithFlight * margin / 100;
   const grand = costWithFlight + manualProfit + profitPct;
 
   $("subtotal").textContent = fmt(autoSubtotal);
   $("subtotalWithFlight").textContent = fmt(costWithFlight);
+  $("costTotal").textContent = fmt(costWithFlight);
+  $("perPax").textContent = fmt(costWithFlight / SP);
+  $("perPaxNote").textContent = SP !== P ? `（按 ${SP} 人平分，团 ${P} 人）` : "";
   $("profitManual").textContent = fmt(manualProfit);
   $("profitPct").textContent = fmt(profitPct);
   $("grand").textContent = fmt(grand);
-  $("perPax").textContent = fmt(grand / SP);
-  $("perPaxNote").textContent = SP !== P ? `（按 ${SP} 人平分，团 ${P} 人）` : "";
+  $("perPaxFinal").textContent = fmt(grand / SP);
 
-  // per-person breakdown: shared costs split, own costs per type
-  const sharedCosts = transportSum + guideSum + extraSum + (num($("manualFlight")) ? 0 : 0);
-  const ownAdult = ticketAdult + mealAdult + bfAdult;
-  const ownChild = ticketChild + mealChild + bfChild;
-  const ownInfant = 0; // infant meals/tickets free; infant flight price tracked in flights only
-  const shared = sharedCosts / SP;
-  const infantShared = $("infantShare").value === "yes" ? shared : 0;
-  const bdAdult = shared + ownAdult / Math.max(1, A);
-  const bdChild = shared + ownChild / Math.max(1, C || 1);
+  // per-person breakdown: shared costs split by person-days, own costs per batch composition
+  const batches = getBatches();
+  const tripDays = Math.max(1, Math.round(num($("transportDays")) || 1));
+  const sharedCosts = transportSum + guideSum + extraSum; // hotel room cost NOT here (rooms attributed per batch below)
+  // hotel rooms: attribute room cost to the batches present that day
+  let hotelRoomSum = 0;
+  $("hotelRows").querySelectorAll("tr").forEach(tr => hotelRoomSum += num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_rooms")));
+  const totalShared = sharedCosts + hotelRoomSum; // manual flight & profit excluded (added on top per batch later)
+
   const bdRows = [];
-  bdRows.push(`<tr><td><b>大人 Adult</b></td><td>${A}</td><td>${fmt(shared)}</td><td>${fmt(A ? ownAdult / A : 0)}</td><td class="line-total">${fmt(bdAdult)}</td><td class="line-total">${fmt(bdAdult * A)}</td></tr>`);
-  if (C > 0) bdRows.push(`<tr><td><b>小孩 Child (2-11)</b></td><td>${C}</td><td>${fmt(shared)}</td><td>${fmt(ownChild / C)}</td><td class="line-total">${fmt(bdChild)}</td><td class="line-total">${fmt(bdChild * C)}</td></tr>`);
-  if (I > 0) bdRows.push(`<tr><td><b>婴儿 Infant (0-2)</b></td><td>${I}</td><td>${infantShared ? fmt(infantShared) : "免费"}</td><td>免费</td><td class="line-total">${fmt(infantShared)}</td><td class="line-total">${fmt(infantShared * I)}</td></tr>`);
+  let bdTotalCheck = 0;
+  let bdAdult = 0, bdChild = 0, bdInfant = 0;
+  let infantShared = 0;
+  const sharedGrand = totalShared + manualFlight + manualProfit + profitPct; // grand minus own (headcount) costs
+
+  if (batches.length && !batches[0].auto) {
+    // batch mode: split by person-days
+    const totalPD = batches.reduce((s, b) => s + b.pax * b.days, 0) || 1;
+    const perPD = sharedGrand / totalPD;
+    batches.forEach(b => {
+      // own costs for this batch: per-day headcount costs averaged over the trip days
+      const ownAdultAvg = b.days ? ticketAdult / tripDays + (mealAdult + bfAdult) / tripDays : 0;
+      const ownChildAvg = b.days ? ticketChild / tripDays + (mealChild + bfChild) / tripDays : 0;
+      const per = perPD * b.days + ownAdultAvg * b.pax + ownChildAvg * b.pax;
+      const perPerson = b.pax ? per / b.pax : 0;
+      bdRows.push(`<tr><td><b>${b.name}</b>（${b.pax} 人）</td><td>${b.joinDay}–${b.leaveDay} 天（${b.days}天）</td><td>${fmt(perPD)} × ${b.days}天</td><td>${fmt(b.pax ? (ownAdultAvg + ownChildAvg) : 0)} /人</td><td class="line-total">${fmt(perPerson)}</td><td class="line-total">${fmt(per)}</td></tr>`);
+      bdTotalCheck += per;
+      if (b.joinDay === 1) { bdAdult = perPerson; }
+      else if (bdChild === 0) { bdChild = perPerson; }
+    });
+  } else {
+    // single batch mode: same as before
+    const SP2 = SP || 1;
+    const shared = sharedGrand / SP2;
+    infantShared = $("infantShare").value === "yes" ? shared : 0;
+    const ownAdultPer = A ? (ticketAdult + mealAdult + bfAdult) / A : 0;
+    const ownChildPer = C ? (ticketChild + mealChild + bfChild) / C : 0;
+    bdAdult = shared + ownAdultPer;
+    bdChild = shared + ownChildPer;
+    bdInfant = infantShared;
+    bdRows.push(`<tr><td><b>大人 Adult</b></td><td>${A}</td><td>${fmt(shared)}</td><td>${fmt(ownAdultPer)}</td><td class="line-total">${fmt(bdAdult)}</td><td class="line-total">${fmt(bdAdult * A)}</td></tr>`);
+    if (C > 0) bdRows.push(`<tr><td><b>小孩 Child (2-11)</b></td><td>${C}</td><td>${fmt(shared)}</td><td>${fmt(ownChildPer)}</td><td class="line-total">${fmt(bdChild)}</td><td class="line-total">${fmt(bdChild * C)}</td></tr>`);
+    if (I > 0) bdRows.push(`<tr><td><b>婴儿 Infant (0-2)</b></td><td>${I}</td><td>${infantShared ? fmt(infantShared) : "免费"}</td><td>免费</td><td class="line-total">${fmt(infantShared)}</td><td class="line-total">${fmt(infantShared * I)}</td></tr>`);
+    bdTotalCheck = bdAdult * A + bdChild * C + infantShared * I;
+  }
   $("breakdownRows").innerHTML = bdRows.join("");
+  $("breakdownCheck").textContent = fmt(bdTotalCheck);
+  updateBatchHint();
+  window._batchRows = bdRows.join("");
 
   renderSummary({ transportSum, hotelSum, guideSum, mealSum, ticketSum, extraSum, tipsIncluded, tips, water, contingency,
                   grand, paxCount: P, splitCount: SP, autoSubtotal, manualFlight, manualProfit, profitPct, tipsOn: $("tipsOn").checked,
@@ -999,14 +1659,29 @@ function renderSummary(t) {
   $("quoteRef").textContent = "Quotation ref. " + quoteRefValue();
   $("sPaxNote").textContent = `${t.A}大 ${t.C}小 ${t.I}婴 · 共 ${t.paxCount} pax`;
   $("sPaxNote2").textContent = `${t.A} 大人 ${t.C} 小孩 ${t.I} 婴儿 · 团 ${t.paxCount} 人`;
+  const qrec = currentQuoteId ? loadSavedList().find(q => q.id === currentQuoteId) : null;
+  if (qrec && $("quoteRef")) {
+    $("quoteRef").textContent = "Quotation ref. " + quoteRefValue() + ` · Revise ${qrec.rev}`;
+  }
 
   // per-person breakdown in client card
   const bd = $("sBreakdown");
   if (bd) {
-    let rows = `<tr><td>大人 Adult × ${t.A}</td><td>${fmt(t.bdAdult)} /人</td><td>${fmt(t.bdAdult * t.A)}</td></tr>`;
-    if (t.C > 0) rows += `<tr><td>小孩 Child × ${t.C}</td><td>${fmt(t.bdChild)} /人</td><td>${fmt(t.bdChild * t.C)}</td></tr>`;
-    if (t.I > 0) rows += `<tr><td>婴儿 Infant × ${t.I}</td><td>${t.bdInfant > 0 ? fmt(t.bdInfant) + " /人" : "免费"}</td><td>${fmt(t.bdInfant * t.I)}</td></tr>`;
-    bd.innerHTML = rows;
+    const savedListQ = loadSavedList().find(q => q.id === currentQuoteId);
+    const batchesNow = getBatches();
+    let rows = "";
+    if (batchesNow.length && !batchesNow[0].auto) {
+      batchesNow.forEach(b => {
+        const per = b.name === "全团" ? (t.bdAdult || 0) : null;
+        // per-batch rows already computed in recalc — reuse window._batchRows
+      });
+      rows = window._batchRows || "";
+    } else {
+      rows = `<tr><td>大人 Adult × ${t.A}</td><td>${fmt(t.bdAdult)} /人</td><td>${fmt(t.bdAdult * t.A)}</td></tr>`;
+      if (t.C > 0) rows += `<tr><td>小孩 Child × ${t.C}</td><td>${fmt(t.bdChild)} /人</td><td>${fmt(t.bdChild * t.C)}</td></tr>`;
+      if (t.I > 0) rows += `<tr><td>婴儿 Infant × ${t.I}</td><td>${t.bdInfant > 0 ? fmt(t.bdInfant) + " /人" : "免费"}</td><td>${fmt(t.bdInfant * t.I)}</td></tr>`;
+    }
+    bd.innerHTML = rows || `<tr><td>—</td><td>—</td></tr>`;
   }
   $("sVehicleIncl").textContent = vehicleInclValue() || "—";
 
@@ -1059,14 +1734,13 @@ function renderSummary(t) {
   const mRows = Array.from($("mealRows").querySelectorAll("tr"));
   $("sMeals").innerHTML = mRows.length ? mRows.map((tr, i) => {
     const bf = num(tr.querySelector(".m_bf")), lunch = num(tr.querySelector(".m_lunch")), dinner = num(tr.querySelector(".m_dinner"));
+    const bfC = num(tr.querySelector(".m_bf_c")), lunchC = num(tr.querySelector(".m_lunch_c")), dinnerC = num(tr.querySelector(".m_dinner_c"));
     const parts = [];
-    if (bf) parts.push(`早餐 RM${bf.toLocaleString()}`);
-    if (lunch) parts.push(`午餐 RM${lunch.toLocaleString()}`);
-    if (dinner) parts.push(`晚餐 RM${dinner.toLocaleString()}`);
-    const mode = tr.querySelector(".m_mode").value;
-    const modeTxt = mode === "pp" ? "按每人" : "按每桌";
-    const qty = num(tr.querySelector(".m_qty")) || (mode === "pp" ? t.paxCount : 1);
-    const d = `<b>第 ${i + 1} 天</b> ${dateStr(tr.querySelector(".m_date").value)} · ${parts.join(" / ") || "—"}（${modeTxt} × ${qty}）`;
+    const mealMode = (sel) => tr.querySelector(sel)?.value === "tb" ? "桌/总" : "人头";
+    if (bf || bfC) parts.push(`早餐 RM${bf.toLocaleString()}/${bfC.toLocaleString()}（${mealMode(".m_bf_mode")}）`);
+    if (lunch || lunchC) parts.push(`午餐 RM${lunch.toLocaleString()}/${lunchC.toLocaleString()}（${mealMode(".m_lunch_mode")}）`);
+    if (dinner || dinnerC) parts.push(`晚餐 RM${dinner.toLocaleString()}/${dinnerC.toLocaleString()}（${mealMode(".m_dinner_mode")}）`);
+    const d = `<b>第 ${i + 1} 天</b> ${dateStr(tr.querySelector(".m_date").value)} · ${parts.join(" / ") || "—"}`;
     return `<tr><td>${d}</td><td>${fmt(mealLine(tr))}</td></tr>`;
   }).join("") : `<tr><td>—</td><td>—</td></tr>`;
 
@@ -1074,8 +1748,11 @@ function renderSummary(t) {
   const kRows = Array.from($("ticketRows").querySelectorAll("tr"));
   $("sTickets").innerHTML = kRows.length ? kRows.map(tr => {
     const name = tr.querySelector(".k_item").value.trim() || "—";
-    const price = num(tr.querySelector(".k_price")), qty = num(tr.querySelector(".k_qty"));
-    return `<tr><td>${name} <span class="sc-sub">(RM ${price.toLocaleString()} × ${qty})</span></td><td>${fmt(price * qty)}</td></tr>`;
+    const price = num(tr.querySelector(".k_price")), priceC = num(tr.querySelector(".k_price_c"));
+    const detail = price ? `大人 RM${price.toLocaleString()}` : "";
+    const detailC = priceC ? `${detail ? " · " : ""}小孩 RM${priceC.toLocaleString()}` : "";
+    const line = price * (num($("adults")) || pax()) + priceC * num($("children"));
+    return `<tr><td>${name} <span class="sc-sub">(${[detail, detailC].filter(Boolean).join(" · ") || "—"})</span></td><td>${fmt(line)}</td></tr>`;
   }).join("") : `<tr><td>—</td><td>—</td></tr>`;
 
   // extra costs (client-facing)
@@ -1154,10 +1831,55 @@ $("flightRows").addEventListener("input", e => {
   }
 });
 $("tipsOn").addEventListener("change", recalc);
+$("saveBtn").addEventListener("click", () => saveCurrent(false));
+$("saveRevBtn").addEventListener("click", () => saveCurrent(true));
+$("batchRows").addEventListener("input", () => { recalc(); renumber($("batchRows")); });
+$("batchRows").addEventListener("change", () => { recalc(); renumber($("batchRows")); });
+$("newQuoteBtn").addEventListener("click", startNewQuote);
+$("exportAllBtn").addEventListener("click", exportAll);
+$("importBtn").addEventListener("click", importQuotesFile);
+$("importFile").addEventListener("change", handleImportFile);
+refreshSavedList();
 
 ["flightRows","transportRows","hotelRows","guideRows","mealRows","ticketRows","accRows","contRows","reqRows"].forEach(tid => {
-  $(tid).addEventListener("input", () => { recalc(); renumber($(tid)); });
-  $(tid).addEventListener("change", () => { recalc(); renumber($(tid)); });
+  $(tid).addEventListener("input", () => { recalc(); renumber($(tid)); scheduleDraftSave(); });
+  $(tid).addEventListener("change", () => { recalc(); renumber($(tid)); scheduleDraftSave(); });
+});
+document.addEventListener("input", scheduleDraftSave);
+document.addEventListener("change", scheduleDraftSave);
+window.addEventListener("load", () => {
+  // standalone exported file: embedded data takes priority over local draft
+  const embedEl = document.getElementById("cq-embedded-data");
+  if (embedEl) {
+    let payload = null;
+    try {
+      payload = JSON.parse(embedEl.textContent);
+    } catch (e) {
+      toast("嵌入数据解析失败：" + e.message);
+      return;
+    }
+    if (payload && payload.cq_standalone && Array.isArray(payload.saved)) {
+      persistList(payload.saved);
+      refreshSavedList();
+      const latest = payload.saved[0];
+      if (latest) { applyState(latest.data); currentQuoteId = latest.id; }
+      else if (payload.draft) applyState(payload.draft);
+      // standalone banner: remind user how to persist edits (download replaces file)
+      const banner = document.createElement("div");
+      banner.style.cssText = "position:sticky;top:0;z-index:99;background:#fff3cd;color:#8a6d00;padding:10px 16px;font-size:14px;border-bottom:1px solid #f0e2a0;text-align:center;";
+      banner.innerHTML = `📄 这是独立报价文件（含全部版本历史）— 改完数据后按「📥 更新此文件」下载新版替换本文件，修改才会保存进文件`;
+      document.body.insertBefore(banner, document.body.firstChild);
+      toast(`独立版已载入（${payload.saved.length} 份存档 · 导出于 ${new Date(payload.exportedAt).toLocaleDateString("en-GB")}）`);
+      return;
+    }
+  }
+  try {
+    const draft = JSON.parse(localStorage.getItem(LS_DRAFT) || "null");
+    if (draft && (Object.keys(draft.fields || {}).some(k => { const el = document.getElementById(k); return el && el.value && el.value !== "0"; }))) {
+      applyState(draft);
+      toast("已恢复上次未保存的草稿（按「开新报价单」可清空）");
+    }
+  } catch {}
 });
 
 // ---------- Share ----------
@@ -1224,18 +1946,20 @@ function buildShareText() {
   Array.from($("mealRows").querySelectorAll("tr")).forEach((tr, i) => {
     const bf = num(tr.querySelector(".m_bf")), lunch = num(tr.querySelector(".m_lunch")), dinner = num(tr.querySelector(".m_dinner"));
     const parts = [];
-    if (bf) parts.push(`早餐RM${bf.toLocaleString()}`);
-    if (lunch) parts.push(`午餐RM${lunch.toLocaleString()}`);
-    if (dinner) parts.push(`晚餐RM${dinner.toLocaleString()}`);
-    const modeTxt = tr.querySelector(".m_mode").value === "pp" ? "每人" : "每桌";
-    lines.push(`• 第${i + 1}天 ${dateStr(tr.querySelector(".m_date").value)}: ${parts.join(" / ") || "—"}（${modeTxt}）— ${fmt(mealLine(tr))}`);
+    const mealMode = (sel) => tr.querySelector(sel)?.value === "tb" ? "桌/总" : "人头";
+    if (bf) parts.push(`早餐RM${bf.toLocaleString()}（${mealMode(".m_bf_mode")}）`);
+    if (lunch) parts.push(`午餐RM${lunch.toLocaleString()}（${mealMode(".m_lunch_mode")}）`);
+    if (dinner) parts.push(`晚餐RM${dinner.toLocaleString()}（${mealMode(".m_dinner_mode")}）`);
+    lines.push(`• 第${i + 1}天 ${dateStr(tr.querySelector(".m_date").value)}: ${parts.join(" / ") || "—"} — ${fmt(mealLine(tr))}`);
   });
   lines.push("");
   lines.push("*🎟 门票 Tickets*");
   Array.from($("ticketRows").querySelectorAll("tr")).forEach(tr => {
     const name = tr.querySelector(".k_item").value.trim() || "—";
-    const price = num(tr.querySelector(".k_price")), qty = num(tr.querySelector(".k_qty"));
-    if (price * qty > 0) lines.push(`• ${name}: RM${price.toLocaleString()} × ${qty} = ${fmt(price * qty)}`);
+    const price = num(tr.querySelector(".k_price")), priceC = num(tr.querySelector(".k_price_c"));
+    const aTotal = num($("adults")) || pax(), cTotal = num($("children"));
+    const line = price * aTotal + priceC * cTotal;
+    if (line > 0) lines.push(`• ${name}: 大人 RM${price.toLocaleString()} × ${aTotal} + 小孩 RM${priceC.toLocaleString()} × ${cTotal} = ${fmt(line)}`);
   });
   lines.push("");
   const hasExtra = $("accRows").querySelectorAll("tr").length > 0 || $("tipsOn").checked || num($("waterPerDay")) > 0 || $("contRows").querySelectorAll("tr").length > 0;
@@ -1246,8 +1970,8 @@ function buildShareText() {
       if (line > 0) lines.push(`• 第${i + 1}天 ${dateStr(tr.querySelector(".a_date").value)} 司机导游住宿 — ${fmt(line)}`);
     });
     if ($("tipsOn").checked) {
-      const tips = num($("tipsPerPaxDay")) * num($("tipsDays")) * P;
-      if (tips > 0) lines.push(`• 服务小费: RM${num($("tipsPerPaxDay")).toLocaleString()} × ${num($("tipsDays"))}天 × ${P}人 = ${fmt(tips)}`);
+      const tips = num($("tipsPerPaxDay")) * num($("tipsDays")) * SP;
+      if (tips > 0) lines.push(`• 服务小费: RM${num($("tipsPerPaxDay")).toLocaleString()} × ${num($("tipsDays"))}天 × ${SP}人 = ${fmt(tips)}`);
     }
     const water = num($("waterPerDay")) * num($("waterDays"));
     if (water > 0) lines.push(`• 矿泉水: RM${num($("waterPerDay")).toLocaleString()} × ${num($("waterDays"))}天 = ${fmt(water)}`);
@@ -1299,6 +2023,7 @@ $("copyBtn").addEventListener("click", async () => {
 function setVals(tr, map) {
   for (const [sel, v] of Object.entries(map)) {
     const el = tr.querySelector(sel);
+    if (!el) continue; // field removed in newer template — skip silently
     if (el.type === "checkbox") el.checked = v; else el.value = v;
   }
 }
@@ -1313,9 +2038,9 @@ function loadSample() {
   $("dateStart").value = "";
   $("dateEnd").value = "";
   $("pax").value = "";
-  $("adults").value = 16;
-  $("children").value = 3;
-  $("infants").value = 1;
+  $("adults").value = "";
+  $("children").value = "";
+  $("infants").value = "";
   $("infantShare").value = "no";
   $("splitPax").value = "";
   $("leaders").value = "1";
@@ -1360,7 +2085,7 @@ function loadSample() {
       ".f_airline": f.air, ".f_from": f.from, ".f_to": f.to, ".f_date": f.date,
       ".f_dep": f.dep, ".f_arr": f.arr, ".f_price": f.price, ".f_price_c": f.price_c, ".f_price_i": f.price_i,
       ".f_cabin": f.cabin, ".f_cabinkg": f.cabinKg, ".f_check": f.check, ".f_checkkg": f.checkKg,
-      ".f_seat": f.seat, ".f_meal": f.meal, ".f_bag": f.bag, ".f_extra": f.extra
+      ".f_seat": f.seat, ".f_meal": f.meal, ".f_bag": f.bag, ".f_note": f.extra
     });
   });
 
@@ -1378,14 +2103,14 @@ function loadSample() {
     setVals($("transportRows").lastElementChild, { ".t_date": d.date, ".t_from": d.from, ".t_to": d.to, ".t_route": d.route, ".t_price": d.price, ".t_cost": d.cost, ".t_contact": d.contact });
   });
 
-  // hotels: 5 days, RM200 default price, 0 cost, blank contact
+  // hotels: 5 blank rows (fill price/rooms when needed)
   $("hotelRows").innerHTML = "";
   const hotels = [
-    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
-    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
-    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
-    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
-    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
+    { date: "", name: "", price: "", rooms: "", cost: "", contact: "" },
+    { date: "", name: "", price: "", rooms: "", cost: "", contact: "" },
+    { date: "", name: "", price: "", rooms: "", cost: "", contact: "" },
+    { date: "", name: "", price: "", rooms: "", cost: "", contact: "" },
+    { date: "", name: "", price: "", rooms: "", cost: "", contact: "" },
   ];
   hotels.forEach(h => {
     $("hotelRows").insertAdjacentHTML("beforeend", hotelRowHtml());
@@ -1409,26 +2134,26 @@ function loadSample() {
   // meals: 5 days blank
   $("mealRows").innerHTML = "";
   const meals = [
-    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
-    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
-    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
-    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
-    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
+    { date: "", bf: "", bfC: "", lunch: "", lunchC: "", dinner: "", dinnerC: "", bfMode: "pp", lunchMode: "pp", dinnerMode: "pp" },
+    { date: "", bf: "", bfC: "", lunch: "", lunchC: "", dinner: "", dinnerC: "", bfMode: "pp", lunchMode: "pp", dinnerMode: "pp" },
+    { date: "", bf: "", bfC: "", lunch: "", lunchC: "", dinner: "", dinnerC: "", bfMode: "pp", lunchMode: "pp", dinnerMode: "pp" },
+    { date: "", bf: "", bfC: "", lunch: "", lunchC: "", dinner: "", dinnerC: "", bfMode: "pp", lunchMode: "pp", dinnerMode: "pp" },
+    { date: "", bf: "", bfC: "", lunch: "", lunchC: "", dinner: "", dinnerC: "", bfMode: "pp", lunchMode: "pp", dinnerMode: "pp" },
   ];
   meals.forEach(m => {
     $("mealRows").insertAdjacentHTML("beforeend", mealRowHtml());
-    setVals($("mealRows").lastElementChild, { ".m_date": m.date, ".m_bf": m.bf, ".m_lunch": m.lunch, ".m_dinner": m.dinner, ".m_mode": m.mode, ".m_qty": m.qty });
+    setVals($("mealRows").lastElementChild, { ".m_date": m.date, ".m_bf": m.bf, ".m_bf_c": m.bfC, ".m_lunch": m.lunch, ".m_lunch_c": m.lunchC, ".m_dinner": m.dinner, ".m_dinner_c": m.dinnerC, ".m_bf_mode": m.bfMode, ".m_lunch_mode": m.lunchMode, ".m_dinner_mode": m.dinnerMode });
   });
 
   // tickets
   $("ticketRows").innerHTML = "";
   const tickets = [
-    { item: "", price: "", qty: "", cost: "", contact: "" },
-    { item: "", price: "", qty: "", cost: "", contact: "" },
+    { item: "", price: "", priceC: "", cost: "", contact: "" },
+    { item: "", price: "", priceC: "", cost: "", contact: "" },
   ];
   tickets.forEach(tk => {
     $("ticketRows").insertAdjacentHTML("beforeend", ticketRowHtml());
-    setVals($("ticketRows").lastElementChild, { ".k_item": tk.item, ".k_price": tk.price, ".k_qty": tk.qty, ".k_cost": tk.cost, ".k_contact": tk.contact });
+    setVals($("ticketRows").lastElementChild, { ".k_item": tk.item, ".k_price": tk.price, ".k_price_c": tk.priceC, ".k_cost": tk.cost, ".k_contact": tk.contact });
   });
 
   // extra: driver/guide accommodation blank rows
@@ -1453,14 +2178,15 @@ function loadSample() {
     setVals($("contRows").lastElementChild, { ".ct_item": c.item, ".ct_price": c.price });
   });
 
-  // tips + water
-  $("tipsPerPaxDay").value = 5;
-  $("tipsDays").value = 5;
-  $("tipsOn").checked = true;
-  $("waterPerDay").value = 20;
-  $("waterDays").value = 5;
+  // tips + water: blank by default (fill only when needed)
+  $("tipsPerPaxDay").value = "";
+  $("tipsDays").value = "";
+  $("tipsOn").checked = false;
+  $("waterPerDay").value = "";
+  $("waterDays").value = "";
 
   renumberAll();
+  initPrettyDates();
   recalc();
 }
 
