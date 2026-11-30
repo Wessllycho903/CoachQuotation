@@ -169,21 +169,32 @@
   <section class="panel">
     <h2>1 · 报价信息 Quote Info</h2>
     <p class="sub">报价时间、负责人、团名与客户基本信息。</p>
-    <div class="grid cols-4">
-      <label class="field">团的题目 Tour title<input id="tourTitle" type="text" placeholder="e.g. 兰卡威 5天4夜 海岛包车团"></label>
+    <div class="grid cols-5">
+      <label class="field">团的题目 Tour title<input id="tourTitle" type="text" placeholder="e.g. 5天4夜 马六甲 - 云顶 - 吉隆坡"></label>
+      <label class="field">出发日期 Depart<input id="dateStart" type="date"></label>
       <label class="field">报价日期 Quote date<input id="quoteDate" type="date"></label>
       <label class="field">我方负责人 Person in charge<input id="agentName" type="text"></label>
       <label class="field">负责人电话 Contact<input id="agentPhone" type="text" placeholder="e.g. +60 12-345 6789"></label>
     </div>
     <div class="grid cols-5" style="margin-top:14px;">
+      <label class="field">成人 Adults<input id="adults" type="number" min="0" step="1"></label>
+      <label class="field">小孩 Children (2-11岁)<input id="children" type="number" min="0" step="1"></label>
+      <label class="field">婴儿 Infants (0-2岁)<input id="infants" type="number" min="0" step="1"></label>
+      <label class="field">总人数 Total pax（自动）<input id="pax" type="number" min="1" value="10" readonly style="background:var(--accent-soft);font-weight:600;"></label>
+      <label class="field">婴儿平摊车费 Infant shares transport
+        <select id="infantShare">
+          <option value="no" selected>不平摊（婴儿不占成本）</option>
+          <option value="yes">平摊（婴儿计入分摊人数）</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid cols-4" style="margin-top:14px;">
       <label class="field">客户负责人 Client contact<input id="client" type="text" placeholder="报价给谁的负责人"></label>
       <label class="field">客户公司 Client company<input id="clientCompany" type="text"></label>
-      <label class="field">出发日期 Depart<input id="dateStart" type="date"></label>
       <label class="field">回程日期 Return<input id="dateEnd" type="date"></label>
-      <label class="field">客人数 Pax<input id="pax" type="number" min="1" value="10"></label>
+      <label class="field">目的地 Destination<input id="destination" type="text"></label>
     </div>
     <div class="grid cols-3" style="margin-top:14px;">
-      <label class="field">目的地 Destination<input id="destination" type="text"></label>
       <label class="field">行程概要 Itinerary summary<input id="itinerary" type="text" placeholder="e.g. 5D4N 兰卡威海岛游"></label>
       <label class="field">报价编号 Quotation ref.<input id="quoteRefInput" type="text" placeholder="留空自动生成"></label>
     </div>
@@ -204,24 +215,32 @@
     <div class="grid cols-3" style="margin-bottom:14px;">
       <label class="field">领队人数 Tour leader(s)
         <select id="leaders">
-          <option value="0" selected>0（无领队）</option>
-          <option value="1">1 位领队（机票平摊给客人）</option>
+          <option value="1" selected>1 位领队（机票平摊给客人）</option>
           <option value="2">2 位领队（机票平摊给客人）</option>
+          <option value="3">3 位领队（机票平摊给客人）</option>
+          <option value="4">4 位领队（机票平摊给客人）</option>
+          <option value="__custom">自定义人数 Custom…</option>
         </select>
       </label>
-      <div class="hint" style="align-self:end;">每人价格 × （客人数 + 领队数）= 航班合计</div>
+      <label class="field" id="leadersCustomField" style="display:none;">自填领队人数 Leader count<input id="leadersCustom" type="number" min="0" step="1" placeholder="e.g. 5"></label>
+      <label class="field">小孩/婴儿跟随成人价 Child &amp; infant follow adult price
+        <select id="flightFollow">
+          <option value="yes" selected>跟随（自动 = 大人价）</option>
+          <option value="no">不跟随（手动填小孩/婴儿价）</option>
+        </select>
+      </label>
     </div>
     <div style="overflow-x:auto;">
     <table class="cost">
       <thead>
         <tr>
           <th>航空公司 / 航班号</th><th>出发地</th><th>目的地</th><th>日期 · 起飞时间</th><th>到达时间</th>
-          <th>每人价格 (RM)</th><th>包含项目 Inclusions</th><th></th>
+          <th>大人价 (RM)</th><th>小孩价 (RM)</th><th>婴儿价 (RM)</th><th>包含项目 Inclusions</th><th></th>
         </tr>
       </thead>
       <tbody id="flightRows"></tbody>
       <tfoot>
-        <tr><td colspan="6">航班合计 Flights total（含领队平摊，仅参考）</td><td colspan="2" class="line-total" id="flightTotal">RM 0.00</td></tr>
+        <tr><td colspan="8">航班合计 Flights total（含领队平摊，仅参考）</td><td colspan="2" class="line-total" id="flightTotal">RM 0.00</td></tr>
       </tfoot>
     </table>
     </div>
@@ -287,12 +306,13 @@
         <tr>
           <th style="width:70px">天 Day</th><th>日期 Date</th><th>开始时间</th><th>结束时间</th>
           <th style="min-width:220px">路线 Route</th><th>价格 (RM)</th>
-          <th class="internal">本钱 (RM)<span class="internal-tag">内部</span></th><th></th>
+          <th class="internal">本钱 (RM)<span class="internal-tag">内部</span></th>
+          <th class="internal">对接 Contact<span class="internal-tag">内部</span></th><th></th>
         </tr>
       </thead>
       <tbody id="transportRows"></tbody>
       <tfoot>
-        <tr><td colspan="5">地接交通合计</td><td class="line-total" id="transportTotal">RM 0.00</td><td class="line-total internal" id="transportCostTotal">RM 0.00</td><td></td></tr>
+        <tr><td colspan="5">地接交通合计</td><td class="line-total" id="transportTotal">RM 0.00</td><td class="line-total internal" id="transportCostTotal">RM 0.00</td><td class="internal"></td><td></td></tr>
       </tfoot>
     </table>
     </div>
@@ -303,19 +323,21 @@
   <!-- SECTION 4: HOTELS -->
   <section class="panel">
     <h2>4 · 酒店 Hotels (Daily)</h2>
-    <p class="sub">按天填写：酒店名称、每晚价格、住几晚。黄色「本钱」栏只作内部对比。</p>
+    <p class="sub">按天填写：酒店名称、每晚价格、房间数。早餐按人头收（大人/小孩价），小孩同房不占床但早餐照算。黄色「本钱」栏只作内部对比。</p>
     <div style="overflow-x:auto;">
     <table class="cost">
       <thead>
         <tr>
           <th style="width:70px">天 Day</th><th>日期 Date</th><th>酒店名称 Hotel</th>
-          <th>每晚价格 (RM)</th><th>晚数 Nights</th><th>小计 (RM)</th>
-          <th class="internal">本钱/底价 (RM)<span class="internal-tag">内部</span></th><th></th>
+          <th>每晚价格 (RM)</th><th>房间数 Rooms</th><th>房费小计 (RM)</th>
+          <th>早餐大人 (RM)</th><th>早餐小孩 (RM)</th><th>早餐小计 (RM)</th>
+          <th class="internal">本钱/底价 (RM)<span class="internal-tag">内部</span></th>
+          <th class="internal">对接 Contact<span class="internal-tag">内部</span></th><th></th>
         </tr>
       </thead>
       <tbody id="hotelRows"></tbody>
       <tfoot>
-        <tr><td colspan="4">酒店合计</td><td class="line-total" id="hotelTotal">RM 0.00</td><td class="line-total internal" id="hotelCostTotal">RM 0.00</td><td></td></tr>
+        <tr><td colspan="5">酒店合计（房费+早餐）</td><td class="line-total" id="hotelTotal">RM 0.00</td><td colspan="2"></td><td class="line-total" id="hotelBreakfastTotal">RM 0.00</td><td class="line-total internal" id="hotelCostTotal">RM 0.00</td><td class="internal"></td><td></td></tr>
       </tfoot>
     </table>
     </div>
@@ -348,18 +370,18 @@
   <!-- SECTION 6: MEALS -->
   <section class="panel">
     <h2>6 · 餐食 Meals (Daily)</h2>
-    <p class="sub">按天填写早/午/晚餐价格，再选择计价方式：按每人（自动 × 人数）或按每桌（数量 = 桌数）。</p>
+    <p class="sub">按天填写早/午/晚餐的大人价和小孩价，自动按成人数和小孩数计算。婴儿餐免费。</p>
     <div style="overflow-x:auto;">
     <table class="cost">
       <thead>
         <tr>
-          <th style="width:70px">天 Day</th><th>日期 Date</th><th>早餐 (RM)</th><th>午餐 (RM)</th>
-          <th>晚餐 (RM)</th><th>计价方式</th><th>数量</th><th>小计 (RM)</th><th></th>
+          <th style="width:70px">天 Day</th><th>日期 Date</th><th>早餐大人/小孩 (RM)</th><th>午餐大人/小孩 (RM)</th>
+          <th>晚餐大人/小孩 (RM)</th><th>小计 (RM)</th><th></th>
         </tr>
       </thead>
       <tbody id="mealRows"></tbody>
       <tfoot>
-        <tr><td colspan="7">餐食合计</td><td class="line-total" id="mealTotal">RM 0.00</td><td></td></tr>
+        <tr><td colspan="5">餐食合计</td><td class="line-total" id="mealTotal">RM 0.00</td><td></td></tr>
       </tfoot>
     </table>
     </div>
@@ -375,13 +397,14 @@
     <table class="cost">
       <thead>
         <tr>
-          <th style="min-width:240px">门票项目 Ticket item</th><th>每人价格 (RM)</th><th>数量 Qty</th><th>小计 (RM)</th>
-          <th class="internal">本钱 (RM)<span class="internal-tag">内部</span></th><th></th>
+          <th style="min-width:220px">门票项目 Ticket item</th><th>大人价 (RM)</th><th>小孩价 (RM)</th><th>小计 (RM)</th>
+          <th class="internal">本钱 (RM)<span class="internal-tag">内部</span></th>
+          <th class="internal">对接 Contact<span class="internal-tag">内部</span></th><th></th>
         </tr>
       </thead>
       <tbody id="ticketRows"></tbody>
       <tfoot>
-        <tr><td colspan="3">门票合计</td><td class="line-total" id="ticketTotal">RM 0.00</td><td class="line-total internal" id="ticketCostTotal">RM 0.00</td><td></td></tr>
+        <tr><td colspan="3">门票合计</td><td class="line-total" id="ticketTotal">RM 0.00</td><td class="line-total internal" id="ticketCostTotal">RM 0.00</td><td class="internal"></td><td></td></tr>
       </tfoot>
     </table>
     </div>
@@ -458,6 +481,19 @@
       <div class="t grand">Total quotation 报价总额<b id="grand">RM 0.00</b></div>
       <div class="t">Per person 人均<b id="perPax">RM 0.00</b><span class="hint" id="perPaxNote"></span></div>
     </div>
+
+    <div class="sc-section-title" style="margin-top:18px;">👤 分摊明细 Per-person breakdown（大人/小孩/婴儿各多少钱）</div>
+    <div style="overflow-x:auto;">
+    <table class="cost">
+      <thead>
+        <tr>
+          <th>类型 Type</th><th>人数 Count</th><th>平摊部分 Shared ÷ 分摊人数</th><th>人头部分 Own (门票+餐食+早餐+机票)</th><th>每人小计 Per person</th><th>类型合计 Subtotal</th>
+        </tr>
+      </thead>
+      <tbody id="breakdownRows"></tbody>
+    </table>
+    </div>
+    <p class="hint" style="margin-top:8px;">平摊部分 = 车费+导游+酒店房费+小费+矿泉水+备用开销+油费等 ÷ 分摊人数（成人+小孩；婴儿按「婴儿平摊车费」开关决定）。人头部分 = 该类型自己的门票/餐食/早餐/机票价格。婴儿无头人部分时为免费。</p>
   </section>
 
   <!-- SECTION 10: CLIENT SUMMARY CARD -->
@@ -498,6 +534,8 @@
         <table class="sc-cost" id="sTickets"></table>
         <div class="sc-section-title" id="sExtraTitle">🧾 额外开销 Extra costs</div>
         <table class="sc-cost" id="sExtra"></table>
+        <div class="sc-section-title">👤 每人价格 Per-person breakdown</div>
+        <table class="sc-cost" id="sBreakdown"></table>
         <div class="sc-total">
           <span style="font-weight:600;">Total Quotation 报价总额</span>
           <span class="amt" id="sGrand">RM 0.00</span>
@@ -519,16 +557,24 @@
 const $ = id => document.getElementById(id);
 const fmt = n => "RM " + Number(n || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = el => parseFloat(el.value) || 0;
-const pax = () => Math.max(1, Math.round(num($("pax")) || 1));
+const adultsN = () => Math.max(0, Math.round(num($("adults"))));
+const childrenN = () => Math.max(0, Math.round(num($("children"))));
+const infantsN = () => Math.max(0, Math.round(num($("infants"))));
+const pax = () => {
+  const total = adultsN() + childrenN() + infantsN();
+  return total > 0 ? total : 1;
+};
+// splitting headcount for shared costs: adults + children (+ infants if sharing transport)
 const splitPax = () => {
-  const v = Math.round(num($("splitPax")));
-  return v > 0 ? v : pax();
+  const manual = Math.round(num($("splitPax")));
+  if (manual > 0) return manual;
+  return adultsN() + childrenN() + ($("infantShare").value === "yes" ? infantsN() : 0) || 1;
 };
 
 function dateStr(v) {
   if (!v) return "—";
   const d = new Date(v + "T00:00:00");
-  return d.toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 function timeStr(v) { return v || "—"; }
 
@@ -543,7 +589,33 @@ window.delRow = btn => {
 };
 function renumber(tbody) {
   if (!tbody) return;
-  tbody.querySelectorAll("tr .day-badge").forEach((b, i) => b.textContent = `第 ${i + 1} 天`);
+  // Day numbers derive from dates when set: same date = same day number,
+  // so two vehicles on one day both show "第 1 天". Rows without a date
+  // fall back to their row position.
+  const trs = Array.from(tbody.querySelectorAll("tr"));
+  const dateSel = trs.some(tr => tr.querySelector(".t_date"))
+    ? ".t_date"
+    : (trs.some(tr => tr.querySelector(".h_date")) ? ".h_date" : null);
+  if (!dateSel) {
+    trs.forEach((tr, i) => { const b = tr.querySelector(".day-badge"); if (b) b.textContent = `第 ${i + 1} 天`; });
+    return;
+  }
+  const uniqueDates = [];
+  trs.forEach(tr => {
+    const v = tr.querySelector(dateSel)?.value;
+    if (v && !uniqueDates.includes(v)) uniqueDates.push(v);
+  });
+  uniqueDates.sort();
+  trs.forEach((tr, i) => {
+    const b = tr.querySelector(".day-badge");
+    if (!b) return;
+    const v = tr.querySelector(dateSel)?.value;
+    if (v) {
+      b.textContent = `第 ${uniqueDates.indexOf(v) + 1} 天`;
+    } else {
+      b.textContent = `第 ${i + 1} 天`;
+    }
+  });
 }
 function renumberAll() {
   ["transportRows","hotelRows","guideRows","mealRows","accRows"].forEach(id => renumber($(id)));
@@ -572,6 +644,8 @@ function flightRowHtml() {
     <td><input class="f_date" type="date"><input class="f_dep" type="time" style="margin-top:4px;"></td>
     <td><input class="f_arr" type="time"></td>
     <td><input class="num f_price" type="number" min="0" step="0.01"></td>
+    <td><input class="num f_price_c" type="number" min="0" step="0.01"></td>
+    <td><input class="num f_price_i" type="number" min="0" step="0.01"></td>
     <td>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <input class="f_cabin" type="text" style="width:80px;" placeholder="手提 ×件">
@@ -592,12 +666,19 @@ function flightRowHtml() {
 function addFlight() { $("flightRows").insertAdjacentHTML("beforeend", flightRowHtml()); recalc(); }
 $("addFlight").addEventListener("click", addFlight);
 
+function leadersCount() {
+  const v = $("leaders").value;
+  if (v === "__custom") return Math.max(0, Math.round(num($("leadersCustom")) || 0));
+  return Math.max(0, Math.round(parseFloat(v) || 0));
+}
 function flightTotalValue() {
-  const leaders = Math.max(0, Math.round(num($("leaders")) || 0));
-  const heads = pax() + leaders;
+  const heads = leadersCount();
+  const A = num($("adults")) || pax(), C = num($("children")), I = num($("infants"));
   let sum = 0;
   $("flightRows").querySelectorAll("tr").forEach(tr => {
-    sum += num(tr.querySelector(".f_price")) * heads;
+    sum += num(tr.querySelector(".f_price")) * (A + heads)
+         + num(tr.querySelector(".f_price_c")) * C
+         + num(tr.querySelector(".f_price_i")) * I;
   });
   return sum;
 }
@@ -626,7 +707,8 @@ const transportRowHtml = () => `
     <td><input class="t_to" type="time"></td>
     <td><input class="t_route" type="text" placeholder="e.g. 机场 → 酒店 → 巨鹰广场 → 珍南海滩"></td>
     <td><input class="num t_price" type="number" min="0" step="0.01" style="width:100px;"></td>
-    <td class="internal"><input class="num internal-input t_cost" type="number" min="0" step="0.01" style="width:100px;"></td>
+    <td class="internal"><input class="num internal-input t_cost" type="number" min="0" step="0.01" style="width:90px;"></td>
+    <td class="internal"><input class="internal-input t_contact" type="text" placeholder="对接人 / 平台" style="width:150px;"></td>
     ${delCell()}
   </tr>`;
 function addTransport() { addRowTo("transportRows", transportRowHtml); }
@@ -639,10 +721,14 @@ const hotelRowHtml = () => `
     ${dayCell()}
     <td><input class="h_date" type="date"></td>
     <td><input class="h_name" type="text" placeholder="e.g. Holiday Villa Langkawi"></td>
-    <td><input class="num h_price" type="number" min="0" step="0.01" style="width:100px;"></td>
-    <td><input class="num h_nights" type="number" min="0" step="1" style="width:70px;"></td>
+    <td><input class="num h_price" type="number" min="0" step="0.01" style="width:90px;"></td>
+    <td><input class="num h_rooms" type="number" min="0" step="1" style="width:70px;"></td>
     <td class="line-total h_sub">RM 0.00</td>
-    <td class="internal"><input class="num internal-input h_cost" type="number" min="0" step="0.01" style="width:100px;"></td>
+    <td><input class="num h_bf" type="number" min="0" step="0.01" style="width:80px;" title="早餐大人价"></td>
+    <td><input class="num h_bf_c" type="number" min="0" step="0.01" style="width:80px;" title="早餐小孩价"></td>
+    <td class="line-total h_bf_sub">RM 0.00</td>
+    <td class="internal"><input class="num internal-input h_cost" type="number" min="0" step="0.01" style="width:90px;"></td>
+    <td class="internal"><input class="internal-input h_contact" type="text" placeholder="酒店 / 平台 / 对接人"></td>
     ${delCell()}
   </tr>`;
 function addHotel() { addRowTo("hotelRows", hotelRowHtml); }
@@ -670,11 +756,9 @@ const mealRowHtml = () => `
   <tr>
     ${dayCell()}
     <td><input class="m_date" type="date"></td>
-    <td><input class="num m_bf" type="number" min="0" step="0.01" style="width:80px;"></td>
-    <td><input class="num m_lunch" type="number" min="0" step="0.01" style="width:80px;"></td>
-    <td><input class="num m_dinner" type="number" min="0" step="0.01" style="width:80px;"></td>
-    <td><select class="m_mode"><option value="pp">按每人</option><option value="pt">按每桌</option></select></td>
-    <td><input class="num m_qty" type="number" min="0" step="1" style="width:60px;"></td>
+    <td><input class="num m_bf" type="number" min="0" step="0.01" style="width:70px;" title="早餐大人价"><input class="num m_bf_c" type="number" min="0" step="0.01" style="width:70px;margin-top:4px;" title="早餐小孩价"></td>
+    <td><input class="num m_lunch" type="number" min="0" step="0.01" style="width:70px;" title="午餐大人价"><input class="num m_lunch_c" type="number" min="0" step="0.01" style="width:70px;margin-top:4px;" title="午餐小孩价"></td>
+    <td><input class="num m_dinner" type="number" min="0" step="0.01" style="width:70px;" title="晚餐大人价"><input class="num m_dinner_c" type="number" min="0" step="0.01" style="width:70px;margin-top:4px;" title="晚餐小孩价"></td>
     <td class="line-total m_sub">RM 0.00</td>
     ${delCell()}
   </tr>`;
@@ -683,21 +767,21 @@ $("addMeal").addEventListener("click", addMeal);
 $("fillMealDays").addEventListener("click", () => fillDaily("mealRows", mealRowHtml));
 
 function mealLine(tr) {
-  const sum = num(tr.querySelector(".m_bf")) + num(tr.querySelector(".m_lunch")) + num(tr.querySelector(".m_dinner"));
-  const mode = tr.querySelector(".m_mode").value;
-  const qty = num(tr.querySelector(".m_qty"));
-  if (mode === "pp") return sum * (qty || pax());
-  return sum * (qty || 1);
+  const A = num($("adults")) || pax(), C = num($("children"));
+  const adultSum = num(tr.querySelector(".m_bf")) + num(tr.querySelector(".m_lunch")) + num(tr.querySelector(".m_dinner"));
+  const childSum = num(tr.querySelector(".m_bf_c")) + num(tr.querySelector(".m_lunch_c")) + num(tr.querySelector(".m_dinner_c"));
+  return adultSum * A + childSum * C; // infant meals free
 }
 
 // ---------- Tickets ----------
 const ticketRowHtml = () => `
   <tr>
     <td><input class="k_item" type="text" placeholder="e.g. 天空之桥缆车 SkyCab"></td>
-    <td><input class="num k_price" type="number" min="0" step="0.01" style="width:100px;"></td>
-    <td><input class="num k_qty" type="number" min="0" step="1" style="width:70px;"></td>
+    <td><input class="num k_price" type="number" min="0" step="0.01" style="width:90px;" title="大人价"></td>
+    <td><input class="num k_price_c" type="number" min="0" step="0.01" style="width:90px;" title="小孩价"></td>
     <td class="line-total k_sub">RM 0.00</td>
-    <td class="internal"><input class="num internal-input k_cost" type="number" min="0" step="0.01" style="width:100px;"></td>
+    <td class="internal"><input class="num internal-input k_cost" type="number" min="0" step="0.01" style="width:90px;"></td>
+    <td class="internal"><input class="internal-input k_contact" type="text" placeholder="平台 / 对接人"></td>
     ${delCell()}
   </tr>`;
 function addTicket() { $("ticketRows").insertAdjacentHTML("beforeend", ticketRowHtml()); recalc(); }
@@ -800,33 +884,45 @@ function recalc() {
   $("transportTotal").textContent = fmt(transportSum);
   $("transportCostTotal").textContent = fmt(transportCost);
 
-  let hotelSum = 0, hotelCost = 0;
+  let hotelSum = 0, hotelCost = 0, bfAdult = 0, bfChild = 0;
+  const HA = num($("adults")) || pax(), HC = num($("children"));
   $("hotelRows").querySelectorAll("tr").forEach(tr => {
-    hotelSum += num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_nights"));
-    hotelCost += num(tr.querySelector(".h_cost")) * num(tr.querySelector(".h_nights"));
-    tr.querySelector(".h_sub").textContent = fmt(num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_nights")));
+    const line = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_rooms"));
+    const bfA = num(tr.querySelector(".h_bf")) * HA, bfC = num(tr.querySelector(".h_bf_c")) * HC;
+    hotelSum += line;
+    bfAdult += bfA; bfChild += bfC;
+    hotelCost += num(tr.querySelector(".h_cost")) * num(tr.querySelector(".h_rooms")) + bfA + bfC;
+    tr.querySelector(".h_sub").textContent = fmt(line);
+    tr.querySelector(".h_bf_sub").textContent = fmt(bfA + bfC);
   });
-  $("hotelTotal").textContent = fmt(hotelSum);
+  $("hotelTotal").textContent = fmt(hotelSum + bfAdult + bfChild);
+  $("hotelBreakfastTotal").textContent = fmt(bfAdult + bfChild);
   $("hotelCostTotal").textContent = fmt(hotelCost);
 
   let guideSum = 0;
   $("guideRows").querySelectorAll("tr").forEach(tr => guideSum += num(tr.querySelector(".g_price")));
   $("guideTotal").textContent = fmt(guideSum);
 
-  let mealSum = 0;
+  let mealSum = 0, mealAdult = 0, mealChild = 0;
+  const MA = num($("adults")) || pax(), MC = num($("children"));
   $("mealRows").querySelectorAll("tr").forEach(tr => {
-    const line = mealLine(tr);
-    mealSum += line;
-    tr.querySelector(".m_sub").textContent = fmt(line);
+    const aLine = (num(tr.querySelector(".m_bf")) + num(tr.querySelector(".m_lunch")) + num(tr.querySelector(".m_dinner"))) * MA;
+    const cLine = (num(tr.querySelector(".m_bf_c")) + num(tr.querySelector(".m_lunch_c")) + num(tr.querySelector(".m_dinner_c"))) * MC;
+    mealAdult += aLine; mealChild += cLine;
+    mealSum += aLine + cLine;
+    tr.querySelector(".m_sub").textContent = fmt(aLine + cLine);
   });
   $("mealTotal").textContent = fmt(mealSum);
 
-  let ticketSum = 0, ticketCost = 0;
+  let ticketSum = 0, ticketCost = 0, ticketAdult = 0, ticketChild = 0;
+  const TA = num($("adults")) || pax(), TC = num($("children"));
   $("ticketRows").querySelectorAll("tr").forEach(tr => {
-    const line = num(tr.querySelector(".k_price")) * num(tr.querySelector(".k_qty"));
-    ticketSum += line;
-    ticketCost += num(tr.querySelector(".k_cost")) * num(tr.querySelector(".k_qty"));
-    tr.querySelector(".k_sub").textContent = fmt(line);
+    const aLine = num(tr.querySelector(".k_price")) * TA;
+    const cLine = num(tr.querySelector(".k_price_c")) * TC;
+    ticketAdult += aLine; ticketChild += cLine;
+    ticketSum += aLine + cLine;
+    ticketCost += num(tr.querySelector(".k_cost")) * (TA + TC);
+    tr.querySelector(".k_sub").textContent = fmt(aLine + cLine);
   });
   $("ticketTotal").textContent = fmt(ticketSum);
   $("ticketCostTotal").textContent = fmt(ticketCost);
@@ -836,7 +932,8 @@ function recalc() {
   $("accRows").querySelectorAll("tr").forEach(tr => accSum += num(tr.querySelector(".a_price")));
   $("accTotal").textContent = fmt(accSum);
 
-  const tips = num($("tipsPerPaxDay")) * num($("tipsDays")) * P;
+  const A = adultsN(), C = childrenN(), I = infantsN();
+  const tips = num($("tipsPerPaxDay")) * num($("tipsDays")) * (A + C);
   $("tipsPreview").textContent = fmt(tips);
   const water = num($("waterPerDay")) * num($("waterDays"));
   $("waterPreview").textContent = fmt(water);
@@ -863,8 +960,25 @@ function recalc() {
   $("perPax").textContent = fmt(grand / SP);
   $("perPaxNote").textContent = SP !== P ? `（按 ${SP} 人平分，团 ${P} 人）` : "";
 
+  // per-person breakdown: shared costs split, own costs per type
+  const sharedCosts = transportSum + guideSum + extraSum + (num($("manualFlight")) ? 0 : 0);
+  const ownAdult = ticketAdult + mealAdult + bfAdult;
+  const ownChild = ticketChild + mealChild + bfChild;
+  const ownInfant = 0; // infant meals/tickets free; infant flight price tracked in flights only
+  const shared = sharedCosts / SP;
+  const infantShared = $("infantShare").value === "yes" ? shared : 0;
+  const bdAdult = shared + ownAdult / Math.max(1, A);
+  const bdChild = shared + ownChild / Math.max(1, C || 1);
+  const bdRows = [];
+  bdRows.push(`<tr><td><b>大人 Adult</b></td><td>${A}</td><td>${fmt(shared)}</td><td>${fmt(A ? ownAdult / A : 0)}</td><td class="line-total">${fmt(bdAdult)}</td><td class="line-total">${fmt(bdAdult * A)}</td></tr>`);
+  if (C > 0) bdRows.push(`<tr><td><b>小孩 Child (2-11)</b></td><td>${C}</td><td>${fmt(shared)}</td><td>${fmt(ownChild / C)}</td><td class="line-total">${fmt(bdChild)}</td><td class="line-total">${fmt(bdChild * C)}</td></tr>`);
+  if (I > 0) bdRows.push(`<tr><td><b>婴儿 Infant (0-2)</b></td><td>${I}</td><td>${infantShared ? fmt(infantShared) : "免费"}</td><td>免费</td><td class="line-total">${fmt(infantShared)}</td><td class="line-total">${fmt(infantShared * I)}</td></tr>`);
+  $("breakdownRows").innerHTML = bdRows.join("");
+
   renderSummary({ transportSum, hotelSum, guideSum, mealSum, ticketSum, extraSum, tipsIncluded, tips, water, contingency,
-                  grand, paxCount: P, splitCount: SP, autoSubtotal, manualFlight, manualProfit, profitPct, tipsOn: $("tipsOn").checked });
+                  grand, paxCount: P, splitCount: SP, autoSubtotal, manualFlight, manualProfit, profitPct, tipsOn: $("tipsOn").checked,
+                  A, C, I, bdAdult, bdChild, bdInfant: infantShared });
+  window._lastBreakdown = { bdAdult, bdChild, bdInfant: infantShared };
 }
 
 function quoteRefValue() {
@@ -883,9 +997,17 @@ function renderSummary(t) {
   $("sDest").textContent = $("destination").value.trim() || "—";
   $("sVehicle").textContent = vehicleValue();
   $("quoteRef").textContent = "Quotation ref. " + quoteRefValue();
-  $("sPaxNote").textContent = t.paxCount + " pax";
-  $("sPaxNote2").textContent = t.splitCount !== t.paxCount
-    ? `报价按 ${t.splitCount} 人平分（团 ${t.paxCount} 人）` : t.paxCount + " pax";
+  $("sPaxNote").textContent = `${t.A}大 ${t.C}小 ${t.I}婴 · 共 ${t.paxCount} pax`;
+  $("sPaxNote2").textContent = `${t.A} 大人 ${t.C} 小孩 ${t.I} 婴儿 · 团 ${t.paxCount} 人`;
+
+  // per-person breakdown in client card
+  const bd = $("sBreakdown");
+  if (bd) {
+    let rows = `<tr><td>大人 Adult × ${t.A}</td><td>${fmt(t.bdAdult)} /人</td><td>${fmt(t.bdAdult * t.A)}</td></tr>`;
+    if (t.C > 0) rows += `<tr><td>小孩 Child × ${t.C}</td><td>${fmt(t.bdChild)} /人</td><td>${fmt(t.bdChild * t.C)}</td></tr>`;
+    if (t.I > 0) rows += `<tr><td>婴儿 Infant × ${t.I}</td><td>${t.bdInfant > 0 ? fmt(t.bdInfant) + " /人" : "免费"}</td><td>${fmt(t.bdInfant * t.I)}</td></tr>`;
+    bd.innerHTML = rows;
+  }
   $("sVehicleIncl").textContent = vehicleInclValue() || "—";
 
   // special requirements
@@ -899,15 +1021,15 @@ function renderSummary(t) {
   }
 
   // flights (client-facing: per person price only, totals not added)
-  const heads = t.paxCount + Math.max(0, Math.round(num($("leaders")) || 0));
   const fRows = Array.from($("flightRows").querySelectorAll("tr"));
   $("sFlights").innerHTML = fRows.length ? fRows.map(tr => {
     const route = `${tr.querySelector(".f_from").value.trim() || "—"} → ${tr.querySelector(".f_to").value.trim() || "—"} · ${dateStr(tr.querySelector(".f_date").value)} ${timeStr(tr.querySelector(".f_dep").value)}–${timeStr(tr.querySelector(".f_arr").value)}`;
     const inc = flightInclusionText(tr);
-    const pr = num(tr.querySelector(".f_price"));
+    const pr = num(tr.querySelector(".f_price")), prc = num(tr.querySelector(".f_price_c")), pri = num(tr.querySelector(".f_price_i"));
+    const priceTxt = `大人 ${fmt(pr)}` + (t.C > 0 ? ` · 小孩 ${fmt(prc)}` : "") + (t.I > 0 ? ` · 婴儿 ${fmt(pri)}` : "");
     return `<tr><td>${tr.querySelector(".f_airline").value.trim() || "—"}<br>
       <span class="sc-sub">${route}${inc ? "<br>" + inc : ""}</span></td>
-      <td>每人 ${fmt(pr)}</td></tr>`;
+      <td>${priceTxt}</td></tr>`;
   }).join("") : `<tr><td>—</td><td>—</td></tr>`;
 
   // transport
@@ -921,8 +1043,8 @@ function renderSummary(t) {
   const hRows = Array.from($("hotelRows").querySelectorAll("tr"));
   $("sHotels").innerHTML = hRows.length ? hRows.map((tr, i) => {
     const d = `<b>第 ${i + 1} 天</b> ${dateStr(tr.querySelector(".h_date").value)} · ${tr.querySelector(".h_name").value.trim() || "—"}`;
-    const line = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_nights"));
-    const detail = `RM ${num(tr.querySelector(".h_price")).toLocaleString()} × ${num(tr.querySelector(".h_nights"))}晚`;
+    const line = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_rooms"));
+    const detail = `RM ${num(tr.querySelector(".h_price")).toLocaleString()} × ${num(tr.querySelector(".h_rooms"))}房`;
     return `<tr><td>${d}<br><span class="sc-sub">${detail}</span></td><td>${fmt(line)}</td></tr>`;
   }).join("") : `<tr><td>—</td><td>—</td></tr>`;
 
@@ -1004,19 +1126,44 @@ function renderSummary(t) {
   $("sPerPax").textContent = fmt(t.grand / t.splitCount);
 }
 
-["client","clientCompany","dateStart","dateEnd","pax","destination","itinerary","margin",
+["client","clientCompany","dateStart","dateEnd","destination","itinerary","margin",
  "tourTitle","quoteDate","agentName","agentPhone","quoteRefInput","vehicle","transportDays",
- "leaders","manualFlight","splitPax","manualProfit","tipsPerPaxDay","tipsDays","waterPerDay","waterDays"].forEach(id => $(id).addEventListener("input", recalc));
+ "leaders","manualFlight","splitPax","manualProfit","tipsPerPaxDay","tipsDays","waterPerDay","waterDays",
+ "adults","children","infants","infantShare"].forEach(id => $(id).addEventListener("input", recalc));
+$("leaders").addEventListener("change", () => {
+  $("leadersCustomField").style.display = $("leaders").value === "__custom" ? "" : "none";
+  recalc();
+});
+$("leadersCustom").addEventListener("input", recalc);
+
+// flight child/infant price follow logic
+$("flightFollow").addEventListener("change", () => { syncFlightFollow(); recalc(); });
+function syncFlightFollow() {
+  if ($("flightFollow").value !== "yes") return;
+  $("flightRows").querySelectorAll("tr").forEach(tr => {
+    const adult = tr.querySelector(".f_price").value;
+    tr.querySelector(".f_price_c").value = adult;
+    tr.querySelector(".f_price_i").value = adult;
+  });
+}
+$("flightRows").addEventListener("input", e => {
+  if ($("flightFollow").value === "yes" && e.target.classList.contains("f_price")) {
+    const tr = e.target.closest("tr");
+    tr.querySelector(".f_price_c").value = e.target.value;
+    tr.querySelector(".f_price_i").value = e.target.value;
+  }
+});
 $("tipsOn").addEventListener("change", recalc);
 
 ["flightRows","transportRows","hotelRows","guideRows","mealRows","ticketRows","accRows","contRows","reqRows"].forEach(tid => {
   $(tid).addEventListener("input", () => { recalc(); renumber($(tid)); });
-  $(tid).addEventListener("change", () => recalc());
+  $(tid).addEventListener("change", () => { recalc(); renumber($(tid)); });
 });
 
 // ---------- Share ----------
 function buildShareText() {
   const P = pax(), SP = splitPax();
+  const A = adultsN(), C = childrenN(), I = infantsN();
   const lines = [];
   lines.push("*MY TRAVEL & CHARTER SDN BHD*");
   lines.push("Quotation — " + quoteRefValue());
@@ -1027,7 +1174,7 @@ function buildShareText() {
   lines.push("客户负责人: " + ($("client").value.trim() || "—") + ($("clientCompany").value.trim() ? " · " + $("clientCompany").value.trim() : ""));
   lines.push("行程日期: " + dateStr($("dateStart").value) + " – " + dateStr($("dateEnd").value));
   lines.push("目的地: " + ($("destination").value.trim() || "—"));
-  lines.push("人数: " + P + " pax");
+  lines.push("人数: " + A + " 大人, " + C + " 小孩, " + I + " 婴儿 (共 " + P + " pax)");
   const reqTexts = Array.from($("reqRows").querySelectorAll(".r_text")).map(el => el.value.trim()).filter(Boolean);
   if (reqTexts.length) {
     lines.push("");
@@ -1039,7 +1186,7 @@ function buildShareText() {
   Array.from($("flightRows").querySelectorAll("tr")).forEach(tr => {
     const route = `${tr.querySelector(".f_from").value.trim() || "—"} → ${tr.querySelector(".f_to").value.trim() || "—"}`;
     const dt = `${dateStr(tr.querySelector(".f_date").value)} ${timeStr(tr.querySelector(".f_dep").value)}–${timeStr(tr.querySelector(".f_arr").value)}`;
-    lines.push(`• ${tr.querySelector(".f_airline").value.trim() || "—"}: ${route}, ${dt} — 每人 ${fmt(num(tr.querySelector(".f_price")))}`);
+    lines.push(`• ${tr.querySelector(".f_airline").value.trim() || "—"}: ${route}, ${dt} — 大人 ${fmt(num(tr.querySelector(".f_price")))}` + (C > 0 ? ` · 小孩 ${fmt(num(tr.querySelector(".f_price_c")))}` : "") + (I > 0 ? ` · 婴儿 ${fmt(num(tr.querySelector(".f_price_i")))}` : ""));
     const inc = flightInclusionText(tr);
     if (inc) lines.push("   含: " + inc);
   });
@@ -1064,8 +1211,8 @@ function buildShareText() {
   lines.push("");
   lines.push("*🏨 酒店 Hotels*");
   Array.from($("hotelRows").querySelectorAll("tr")).forEach((tr, i) => {
-    const line = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_nights"));
-    if (line > 0) lines.push(`• 第${i + 1}天 ${dateStr(tr.querySelector(".h_date").value)} ${tr.querySelector(".h_name").value.trim() || "—"} — RM${num(tr.querySelector(".h_price")).toLocaleString()} × ${num(tr.querySelector(".h_nights"))}晚 = ${fmt(line)}`);
+    const line = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_rooms"));
+    if (line > 0) lines.push(`• 第${i + 1}天 ${dateStr(tr.querySelector(".h_date").value)} ${tr.querySelector(".h_name").value.trim() || "—"} — RM${num(tr.querySelector(".h_price")).toLocaleString()} × ${num(tr.querySelector(".h_rooms"))}房 = ${fmt(line)}`);
   });
   lines.push("");
   lines.push("*🧑‍💼 导游 Guide*");
@@ -1110,6 +1257,13 @@ function buildShareText() {
     });
     lines.push("");
   }
+  const BD = window._lastBreakdown || { bdAdult: 0, bdChild: 0, bdInfant: 0 };
+  lines.push("");
+  lines.push("*👤 每人价格 Per person*");
+  lines.push(`• 大人 Adult × ${A}: ${fmt(BD.bdAdult)} /人 = ${fmt(BD.bdAdult * A)}`);
+  if (C > 0) lines.push(`• 小孩 Child × ${C}: ${fmt(BD.bdChild)} /人 = ${fmt(BD.bdChild * C)}`);
+  if (I > 0) lines.push(`• 婴儿 Infant × ${I}: ${BD.bdInfant > 0 ? fmt(BD.bdInfant) + " /人" : "免费"}`);
+  lines.push("");
   lines.push("*TOTAL: " + $("grand").textContent + "*");
   lines.push("Per person 人均: " + $("perPax").textContent + (SP !== P ? `（按 ${SP} 人平分，团 ${P} 人）` : ` (${P} pax)`));
   lines.push("");
@@ -1150,34 +1304,40 @@ function setVals(tr, map) {
 }
 
 function loadSample() {
-  $("tourTitle").value = "兰卡威 5天4夜 海岛包车团";
+  $("tourTitle").value = "5天4夜 马六甲 - 云顶 - 吉隆坡";
   $("quoteDate").value = "2026-11-19";
   $("agentName").value = "Eric Cho";
   $("agentPhone").value = "+60 12-345 6789";
-  $("client").value = "Mr. Tan Wai Loon";
-  $("clientCompany").value = "Golden Journey Travel Sdn Bhd";
-  $("dateStart").value = "2027-01-15";
-  $("dateEnd").value = "2027-01-19";
-  $("pax").value = 15;
-  $("splitPax").value = 14; // 1 pax FOC
+  $("client").value = "";
+  $("clientCompany").value = "";
+  $("dateStart").value = "";
+  $("dateEnd").value = "";
+  $("pax").value = "";
+  $("adults").value = 16;
+  $("children").value = 3;
+  $("infants").value = 1;
+  $("infantShare").value = "no";
+  $("splitPax").value = "";
   $("leaders").value = "1";
-  $("destination").value = "Langkawi, Kedah";
-  $("itinerary").value = "5D4N island hopping + SkyBridge + sunset cruise";
+  $("destination").value = "马六甲 Melaka - 波德申 Port Dickson - 云顶 Genting - 吉隆坡 KL";
+  $("itinerary").value = "5D4N Malacca + Port Dickson + Genting + KL";
   $("margin").value = 0;
-  $("manualProfit").value = 1500;
+  $("manualProfit").value = "";
+  $("manualFlight").value = "";
   $("transportDays").value = 5;
   $("vehicle").value = "30座位 VIP 巴士（30 pax）";
   document.querySelectorAll("#vehicle-incl-wrap .incl").forEach(c => {
     c.checked = ["司机", "燃油费", "过路费", "停车费", "司机餐食", "司机住宿"].includes(c.value);
   });
-  // fuel calc sample
-  $("fuelKm").value = 480;
-  $("fuelEff").value = 6;
-  $("fuelPrice").value = 2.05;
-  $("fuelDate").value = "2027-01-15";
-  $("fuelType").value = "RON 95";
-  $("fuelCostManual").value = 0;
+  // fuel calc: keep blank defaults
+  $("fuelKm").value = "";
+  $("fuelEff").value = "";
+  $("fuelPrice").value = "";
+  $("fuelDate").value = "";
+  $("fuelType").value = "";
+  $("fuelCostManual").value = "";
   $("fuelCostDate").value = "";
+  $("fuelInclude").checked = false;
 
   // special requirements
   $("reqRows").innerHTML = "";
@@ -1186,74 +1346,74 @@ function loadSample() {
     $("reqRows").lastElementChild.querySelector(".r_text").value = txt;
   });
 
-  // flights
+  // flights: default MAS AIR, row1 KLIA → blank, row2 blank → KLIA, everything else blank
   $("flightRows").innerHTML = "";
   const flights = [
-    { air: "AirAsia AK6310", from: "KLIA T2 (KUL)", to: "Langkawi (LGK)", date: "2027-01-15", dep: "08:30", arr: "09:50",
-      price: 189, cabin: "1", cabinKg: "7", check: "1", checkKg: "20", seat: true, meal: false, bag: true, extra: "含 RM 25 服务费" },
-    { air: "AirAsia AK6313", from: "Langkawi (LGK)", to: "KLIA T2 (KUL)", date: "2027-01-19", dep: "19:10", arr: "20:30",
-      price: 175, cabin: "1", cabinKg: "7", check: "1", checkKg: "20", seat: true, meal: true, bag: true, extra: "可加松动费用改签 (flexi)" },
+    { air: "MAS AIR", from: "KLIA", to: "", date: "", dep: "", arr: "",
+      price: "", price_c: "", price_i: "", cabin: "", cabinKg: "", check: "", checkKg: "", seat: false, meal: false, bag: false, extra: "" },
+    { air: "MAS AIR", from: "", to: "KLIA", date: "", dep: "", arr: "",
+      price: "", price_c: "", price_i: "", cabin: "", cabinKg: "", check: "", checkKg: "", seat: false, meal: false, bag: false, extra: "" },
   ];
   flights.forEach(f => {
     $("flightRows").insertAdjacentHTML("beforeend", flightRowHtml());
     setVals($("flightRows").lastElementChild, {
       ".f_airline": f.air, ".f_from": f.from, ".f_to": f.to, ".f_date": f.date,
-      ".f_dep": f.dep, ".f_arr": f.arr, ".f_price": f.price,
+      ".f_dep": f.dep, ".f_arr": f.arr, ".f_price": f.price, ".f_price_c": f.price_c, ".f_price_i": f.price_i,
       ".f_cabin": f.cabin, ".f_cabinkg": f.cabinKg, ".f_check": f.check, ".f_checkkg": f.checkKg,
       ".f_seat": f.seat, ".f_meal": f.meal, ".f_bag": f.bag, ".f_extra": f.extra
     });
   });
 
-  // transport: 5 days
+  // transport: 5 days, 07:00-22:00 default times, default KLIA-Melaka-Port Dickson-Genting-KL routes
   $("transportRows").innerHTML = "";
   const days = [
-    { date: "2027-01-15", from: "10:00", to: "18:00", route: "机场接机 → 酒店入住 → 巨鹰广场 → 珍南海滩", price: 650, cost: 500 },
-    { date: "2027-01-16", from: "09:00", to: "17:00", route: "跳岛游码头 → 孕妇岛 → 狮子岛 → 回酒店", price: 750, cost: 580 },
-    { date: "2027-01-17", from: "09:00", to: "18:00", route: "天空之桥 → 东方村缆车 → 酒店休息", price: 700, cost: 540 },
-    { date: "2027-01-18", from: "09:00", to: "20:00", route: "地质公园 → 萤火虫河 → 日落巡航码头接送", price: 800, cost: 620 },
-    { date: "2027-01-19", from: "11:00", to: "17:30", route: "酒店退房 → 免税店购物 → 机场送机", price: 500, cost: 380 },
+    { date: "", from: "07:00", to: "22:00", route: "KLIA → MELAKA", price: "", cost: "", contact: "" },
+    { date: "", from: "07:00", to: "22:00", route: "MELAKA → PORT DICKSON", price: "", cost: "", contact: "" },
+    { date: "", from: "07:00", to: "22:00", route: "PORT DICKSON → GENTING", price: "", cost: "", contact: "" },
+    { date: "", from: "07:00", to: "22:00", route: "GENTING → KUALA LUMPUR", price: "", cost: "", contact: "" },
+    { date: "", from: "07:00", to: "22:00", route: "KUALA LUMPUR → KLIA", price: "", cost: "", contact: "" },
   ];
   days.forEach(d => {
     $("transportRows").insertAdjacentHTML("beforeend", transportRowHtml());
-    setVals($("transportRows").lastElementChild, { ".t_date": d.date, ".t_from": d.from, ".t_to": d.to, ".t_route": d.route, ".t_price": d.price, ".t_cost": d.cost });
+    setVals($("transportRows").lastElementChild, { ".t_date": d.date, ".t_from": d.from, ".t_to": d.to, ".t_route": d.route, ".t_price": d.price, ".t_cost": d.cost, ".t_contact": d.contact });
   });
 
-  // hotels: 5 days
+  // hotels: 5 days, RM200 default price, 0 cost, blank contact
   $("hotelRows").innerHTML = "";
   const hotels = [
-    { date: "2027-01-15", name: "Holiday Villa Beach Resort, Pantai Cenang", price: 320, nights: 1, cost: 260 },
-    { date: "2027-01-16", name: "Holiday Villa Beach Resort, Pantai Cenang", price: 320, nights: 1, cost: 260 },
-    { date: "2027-01-17", name: "Holiday Villa Beach Resort, Pantai Cenang", price: 320, nights: 1, cost: 260 },
-    { date: "2027-01-18", name: "The Datai Langkawi (升级体验)", price: 680, nights: 1, cost: 560 },
-    { date: "2027-01-19", name: "— (退房日)", price: 0, nights: 0, cost: 0 },
+    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
+    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
+    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
+    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
+    { date: "", name: "", price: 200, rooms: 1, cost: 0, contact: "" },
   ];
   hotels.forEach(h => {
     $("hotelRows").insertAdjacentHTML("beforeend", hotelRowHtml());
-    setVals($("hotelRows").lastElementChild, { ".h_date": h.date, ".h_name": h.name, ".h_price": h.price, ".h_nights": h.nights, ".h_cost": h.cost });
+    setVals($("hotelRows").lastElementChild, { ".h_date": h.date, ".h_name": h.name, ".h_price": h.price, ".h_rooms": h.rooms, ".h_cost": h.cost, ".h_contact": h.contact });
   });
 
-  // guides: 5 days
+  // guides: 5 days, default 07:00-22:00
   $("guideRows").innerHTML = "";
   const guides = [
-    { date: "2027-01-15", lang: "中文 Mandarin", from: "10:00", to: "18:00", price: 300 },
-    { date: "2027-01-16", lang: "中文 Mandarin", from: "09:00", to: "17:00", price: 300 },
-    { date: "2027-01-17", lang: "英文 English", from: "09:00", to: "18:00", price: 280 },
-    { date: "2027-01-18", lang: "中文 Mandarin", from: "09:00", to: "20:00", price: 350 },
-    { date: "2027-01-19", lang: "中文 Mandarin", from: "11:00", to: "17:30", price: 250 },
+    { date: "", lang: "中文 Mandarin", from: "07:00", to: "22:00", price: "" },
+    { date: "", lang: "中文 Mandarin", from: "07:00", to: "22:00", price: "" },
+    { date: "", lang: "中文 Mandarin", from: "07:00", to: "22:00", price: "" },
+    { date: "", lang: "中文 Mandarin", from: "07:00", to: "22:00", price: "" },
+    { date: "", lang: "中文 Mandarin", from: "07:00", to: "22:00", price: "" },
   ];
   guides.forEach(g => {
     $("guideRows").insertAdjacentHTML("beforeend", guideRowHtml());
     setVals($("guideRows").lastElementChild, { ".g_date": g.date, ".g_lang": g.lang, ".g_from": g.from, ".g_to": g.to, ".g_price": g.price });
   });
 
-  // meals: 5 days
+  // meals: 5 days blank
   $("mealRows").innerHTML = "";
   const meals = [
-    { date: "2027-01-15", bf: 0, lunch: 35, dinner: 60, mode: "pp", qty: 15 },
-    { date: "2027-01-16", bf: 25, lunch: 45, dinner: 55, mode: "pp", qty: 15 },
-    { date: "2027-01-17", bf: 25, lunch: 40, dinner: 70, mode: "pp", qty: 15 },
-    { date: "2027-01-18", bf: 25, lunch: 45, dinner: 0, mode: "pp", qty: 15 },
-    { date: "2027-01-19", bf: 0, lunch: 40, dinner: 0, mode: "pp", qty: 15 },
+    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
+    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
+    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
+    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
+    { date: "", bf: "", lunch: "", dinner: "", mode: "pp", qty: "" },
   ];
   meals.forEach(m => {
     $("mealRows").insertAdjacentHTML("beforeend", mealRowHtml());
@@ -1263,32 +1423,30 @@ function loadSample() {
   // tickets
   $("ticketRows").innerHTML = "";
   const tickets = [
-    { item: "东方村天空缆车 SkyCab", price: 55, qty: 15, cost: 42 },
-    { item: "天空之桥 SkyBridge", price: 15, qty: 15, cost: 10 },
-    { item: "跳岛游 Island Hopping boat", price: 60, qty: 15, cost: 45 },
-    { item: "日落巡航 Sunset Cruise", price: 120, qty: 15, cost: 95 },
+    { item: "", price: "", qty: "", cost: "", contact: "" },
+    { item: "", price: "", qty: "", cost: "", contact: "" },
   ];
   tickets.forEach(tk => {
     $("ticketRows").insertAdjacentHTML("beforeend", ticketRowHtml());
-    setVals($("ticketRows").lastElementChild, { ".k_item": tk.item, ".k_price": tk.price, ".k_qty": tk.qty, ".k_cost": tk.cost });
+    setVals($("ticketRows").lastElementChild, { ".k_item": tk.item, ".k_price": tk.price, ".k_qty": tk.qty, ".k_cost": tk.cost, ".k_contact": tk.contact });
   });
 
-  // extra: driver/guide accommodation 2 days
+  // extra: driver/guide accommodation blank rows
   $("accRows").innerHTML = "";
   const acc = [
-    { date: "2027-01-15", note: "司机 + 导游 1 房", price: 150 },
-    { date: "2027-01-18", note: "司机 + 导游 1 房", price: 150 },
+    { date: "", note: "", price: "" },
+    { date: "", note: "", price: "" },
   ];
   acc.forEach(a => {
     $("accRows").insertAdjacentHTML("beforeend", accRowHtml());
     setVals($("accRows").lastElementChild, { ".a_date": a.date, ".a_note": a.note, ".a_price": a.price });
   });
 
-  // contingency: 2 items
+  // contingency: blank rows
   $("contRows").innerHTML = "";
   const conts = [
-    { item: "预防超时 / 塞车", price: 200 },
-    { item: "临时加项目预留", price: 100 },
+    { item: "", price: "" },
+    { item: "", price: "" },
   ];
   conts.forEach(c => {
     $("contRows").insertAdjacentHTML("beforeend", contRowHtml());
