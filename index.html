@@ -784,11 +784,19 @@ function saveCurrent(isRevision) {
     note: note.trim(),
     data: collectState()
   };
+  // continue the version sequence if this tour was saved before (match by title),
+  // so closing the page / starting fresh doesn't reset numbering back to Revise 1
+  const sameTour = list.filter(q => q.title === rec.title).sort((a, b) => (b.rev || 0) - (a.rev || 0))[0];
+  if (sameTour) {
+    rec.rev = (sameTour.rev || 1) + 1;
+    rec.note = note.trim() || `续接 Revise ${sameTour.rev}`;
+    rec.id = sameTour.id + "_r" + rec.rev + "_" + Date.now();
+  }
   currentQuoteId = rec.id;
   list.unshift(rec);
   persistList(list);
   refreshSavedList();
-  toast("报价已保存（Revise 1）");
+  toast(`报价已保存（Revise ${rec.rev}）`);
 }
 
 function loadQuote(id) {
@@ -1471,6 +1479,7 @@ $("addAcc").addEventListener("click", addAcc);
 
 // ---------- recalc ----------
 function recalc() {
+  try {
   const P = pax(), SP = splitPax();
 
   // flights (reference only, not in totals)
@@ -1586,6 +1595,11 @@ function recalc() {
   $("perPaxFinal").textContent = fmt(grand / SP);
 
   // per-person breakdown: shared costs split by person-days, own costs per batch composition
+  const bdRows = [];
+  let bdTotalCheck = 0;
+  let bdAdult = 0, bdChild = 0, bdInfant = 0;
+  let infantShared = 0;
+  try {
   const batches = getBatches();
   const tripDays = Math.max(1, Math.round(num($("transportDays")) || 1));
   const sharedCosts = transportSum + guideSum + extraSum; // hotel room cost NOT here (rooms attributed per batch below)
@@ -1595,23 +1609,61 @@ function recalc() {
   const totalShared = sharedCosts + hotelRoomSum; // manual flight & profit excluded (added on top per batch later)
 
   const bdRows = [];
-  let bdTotalCheck = 0;
-  let bdAdult = 0, bdChild = 0, bdInfant = 0;
-  let infantShared = 0;
   const sharedGrand = totalShared + manualFlight + manualProfit + profitPct; // grand minus own (headcount) costs
 
   if (batches.length && !batches[0].auto) {
-    // batch mode: split by person-days
-    const totalPD = batches.reduce((s, b) => s + b.pax * b.days, 0) || 1;
-    const perPD = sharedGrand / totalPD;
+    // batch mode: EACH DAY's shared cost ÷ THAT day's presence = per-person cost for that day.
+    // Batch 2 never pays for day-1 bus/guide/hotel — they weren't there.
+    const tripDays = Math.max(1, Math.round(num($("transportDays")) || 1));
+
+    // per-day presence
+    const dayPresence = {};
     batches.forEach(b => {
-      // own costs for this batch: per-day headcount costs averaged over the trip days
-      const ownAdultAvg = b.days ? ticketAdult / tripDays + (mealAdult + bfAdult) / tripDays : 0;
-      const ownChildAvg = b.days ? ticketChild / tripDays + (mealChild + bfChild) / tripDays : 0;
-      const per = perPD * b.days + ownAdultAvg * b.pax + ownChildAvg * b.pax;
-      const perPerson = b.pax ? per / b.pax : 0;
-      bdRows.push(`<tr><td><b>${b.name}</b>（${b.pax} 人）</td><td>${b.joinDay}–${b.leaveDay} 天（${b.days}天）</td><td>${fmt(perPD)} × ${b.days}天</td><td>${fmt(b.pax ? (ownAdultAvg + ownChildAvg) : 0)} /人</td><td class="line-total">${fmt(perPerson)}</td><td class="line-total">${fmt(per)}</td></tr>`);
-      bdTotalCheck += per;
+      for (let d = b.joinDay; d <= b.leaveDay; d++) dayPresence[d] = (dayPresence[d] || 0) + b.pax;
+    });
+
+    // per-day shared costs by category
+    const transportByDay = [], guideByDay = [], hotelByDay = [];
+    $("transportRows").querySelectorAll("tr").forEach((tr, i) => transportByDay[(rowDayNumber(tr.querySelector(".t_date"), i) || (i + 1)) - 1] = num(tr.querySelector(".t_price")));
+    $("guideRows").querySelectorAll("tr").forEach((tr, i) => guideByDay[(rowDayNumber(tr.querySelector(".g_date"), i) || (i + 1)) - 1] = num(tr.querySelector(".g_price")));
+    $("hotelRows").querySelectorAll("tr").forEach((tr, i) => hotelByDay[(rowDayNumber(tr.querySelector(".h_date"), i) || (i + 1)) - 1] = num(tr.querySelector(".h_price")) * num(tr.querySelector(".h_rooms")));
+    const extrasPerDay = extraSum / tripDays;         // tips+water+contingency+acc spread evenly
+    const profitPerDay = (manualProfit + profitPct) / tripDays;
+
+    // per-day headcount (own) costs: meals per day, tickets overall, breakfast per day
+    let ticketsOwn = 0;
+    $("ticketRows").querySelectorAll("tr").forEach(tr => ticketsOwn += num(tr.querySelector(".k_price")) * (num($("adults")) || pax()) + num(tr.querySelector(".k_price_c")) * num($("children")));
+    const mealsByDay = [], bfByDay = [];
+    $("mealRows").querySelectorAll("tr").forEach((tr, i) => {
+      const dayNum = rowDayNumber(tr.querySelector(".m_date"), i) || (i + 1);
+      const s = paxOnDaySplit(dayNum);
+      mealsByDay[dayNum - 1] = (num(tr.querySelector(".m_bf")) + num(tr.querySelector(".m_lunch")) + num(tr.querySelector(".m_dinner"))) * s.a
+              + (num(tr.querySelector(".m_bf_c")) + num(tr.querySelector(".m_lunch_c")) + num(tr.querySelector(".m_dinner_c"))) * s.c;
+    });
+    $("hotelRows").querySelectorAll("tr").forEach((tr, i) => {
+      const dayNum = rowDayNumber(tr.querySelector(".h_date"), i) || (i + 1);
+      const s = paxOnDaySplit(dayNum);
+      bfByDay[dayNum - 1] = num(tr.querySelector(".h_bf")) * s.a + num(tr.querySelector(".h_bf_c")) * s.c;
+    });
+
+    // per batch: sum over its days of (day shared ÷ day presence) per person + (day own ÷ day presence)
+    batches.forEach(b => {
+      let sharedPer = 0, ownPer = 0;
+      for (let d = b.joinDay; d <= b.leaveDay; d++) {
+        const present = dayPresence[d] || 1;
+        const dayShared = (transportByDay[d-1] || 0) + (guideByDay[d-1] || 0) + (hotelByDay[d-1] || 0) + extrasPerDay + profitPerDay;
+        sharedPer += dayShared / present;
+        ownPer += ((mealsByDay[d-1] || 0) + (bfByDay[d-1] || 0)) / present;
+      }
+      // tickets: overall (no per-day info) → split by person-day fraction
+      let ticketFrac = 0;
+      for (let d = b.joinDay; d <= b.leaveDay; d++) ticketFrac += b.pax / (dayPresence[d] || 1);
+      const ticketsForBatch = ticketsOwn * (ticketFrac / tripDays);
+      ownPer += ticketsForBatch / b.pax;
+      const batchTotal = sharedPer * b.pax + ownPer * b.pax;
+      const perPerson = b.pax ? batchTotal / b.pax : 0;
+      bdRows.push(`<tr><td><b>${b.name}</b>（${b.pax} 人）</td><td>${b.joinDay}–${b.leaveDay} 天（${b.days}天）</td><td>${fmt(sharedPer)}</td><td>${fmt(ownPer)}</td><td class="line-total">${fmt(perPerson)}</td><td class="line-total">${fmt(batchTotal)}</td></tr>`);
+      bdTotalCheck += batchTotal;
       if (b.joinDay === 1) { bdAdult = perPerson; }
       else if (bdChild === 0) { bdChild = perPerson; }
     });
@@ -1634,11 +1686,20 @@ function recalc() {
   $("breakdownCheck").textContent = fmt(bdTotalCheck);
   updateBatchHint();
   window._batchRows = bdRows.join("");
+  window._lastBreakdownRows = bdRows.join("");
+  } catch (e) {
+    $("breakdownRows").innerHTML = `<tr><td colspan="6" style="color:#c0392b;">⚠ 分摊计算出错：${e.message}</td></tr>`;
+    console.error("breakdown error:", e);
+  }
 
   renderSummary({ transportSum, hotelSum, guideSum, mealSum, ticketSum, extraSum, tipsIncluded, tips, water, contingency,
                   grand, paxCount: P, splitCount: SP, autoSubtotal, manualFlight, manualProfit, profitPct, tipsOn: $("tipsOn").checked,
                   A, C, I, bdAdult, bdChild, bdInfant: infantShared });
   window._lastBreakdown = { bdAdult, bdChild, bdInfant: infantShared };
+  } catch (e) {
+    toast("⚠ 计算出错：" + e.message);
+    console.error("recalc error:", e);
+  }
 }
 
 function quoteRefValue() {
@@ -1667,15 +1728,10 @@ function renderSummary(t) {
   // per-person breakdown in client card
   const bd = $("sBreakdown");
   if (bd) {
-    const savedListQ = loadSavedList().find(q => q.id === currentQuoteId);
     const batchesNow = getBatches();
     let rows = "";
-    if (batchesNow.length && !batchesNow[0].auto) {
-      batchesNow.forEach(b => {
-        const per = b.name === "全团" ? (t.bdAdult || 0) : null;
-        // per-batch rows already computed in recalc — reuse window._batchRows
-      });
-      rows = window._batchRows || "";
+    if (batchesNow.length && !batchesNow[0].auto && window._lastBreakdownRows) {
+      rows = window._lastBreakdownRows;
     } else {
       rows = `<tr><td>大人 Adult × ${t.A}</td><td>${fmt(t.bdAdult)} /人</td><td>${fmt(t.bdAdult * t.A)}</td></tr>`;
       if (t.C > 0) rows += `<tr><td>小孩 Child × ${t.C}</td><td>${fmt(t.bdChild)} /人</td><td>${fmt(t.bdChild * t.C)}</td></tr>`;
@@ -2029,10 +2085,10 @@ function setVals(tr, map) {
 }
 
 function loadSample() {
-  $("tourTitle").value = "5天4夜 马六甲 - 云顶 - 吉隆坡";
-  $("quoteDate").value = "2026-11-19";
-  $("agentName").value = "Eric Cho";
-  $("agentPhone").value = "+60 12-345 6789";
+  $("tourTitle").value = "";
+  $("quoteDate").value = "";
+  $("agentName").value = "";
+  $("agentPhone").value = "";
   $("client").value = "";
   $("clientCompany").value = "";
   $("dateStart").value = "";
@@ -2044,16 +2100,14 @@ function loadSample() {
   $("infantShare").value = "no";
   $("splitPax").value = "";
   $("leaders").value = "1";
-  $("destination").value = "马六甲 Melaka - 波德申 Port Dickson - 云顶 Genting - 吉隆坡 KL";
-  $("itinerary").value = "5D4N Malacca + Port Dickson + Genting + KL";
-  $("margin").value = 0;
+  $("destination").value = "";
+  $("itinerary").value = "";
+  $("margin").value = "";
   $("manualProfit").value = "";
   $("manualFlight").value = "";
   $("transportDays").value = 5;
   $("vehicle").value = "30座位 VIP 巴士（30 pax）";
-  document.querySelectorAll("#vehicle-incl-wrap .incl").forEach(c => {
-    c.checked = ["司机", "燃油费", "过路费", "停车费", "司机餐食", "司机住宿"].includes(c.value);
-  });
+  document.querySelectorAll("#vehicle-incl-wrap .incl").forEach(c => { c.checked = false; });
   // fuel calc: keep blank defaults
   $("fuelKm").value = "";
   $("fuelEff").value = "";
@@ -2064,9 +2118,9 @@ function loadSample() {
   $("fuelCostDate").value = "";
   $("fuelInclude").checked = false;
 
-  // special requirements
+  // special requirements: blank
   $("reqRows").innerHTML = "";
-  ["酒店 4 星", "要中文导游", "安排出海玩"].forEach(txt => {
+  ["", "", ""].forEach(txt => {
     $("reqRows").insertAdjacentHTML("beforeend", reqRowHtml());
     $("reqRows").lastElementChild.querySelector(".r_text").value = txt;
   });
