@@ -535,6 +535,27 @@
       <div class="t">Per person 人均报价<b id="perPaxFinal">RM 0.00</b></div>
     </div>
 
+    <div class="sc-section-title" style="margin-top:18px;">💱 货币转换 Currency Conversion（手动填汇率，自动换算总额）</div>
+    <div class="grid cols-4">
+      <label class="field">转换币种 Currency
+        <select id="fxCurrency">
+          <option value="人民币 CNY">人民币 CNY</option>
+          <option value="美元 USD">美元 USD</option>
+          <option value="新币 SGD">新币 SGD</option>
+          <option value="__custom_fx">其他 · 自定义 Custom…</option>
+        </select>
+      </label>
+      <label class="field" id="fxCustomField" style="display:none;">自定义币种 Custom currency<input id="fxCustom" type="text" placeholder="e.g. 欧元 EUR"></label>
+      <label class="field">汇率 Rate（1 MYR = ? 外币）<input id="fxRate" type="number" min="0" step="0.0001" placeholder="e.g. 0.31"></label>
+      <label class="field">汇率日期 Rate date<input id="fxDate" type="date"></label>
+    </div>
+    <div class="totals">
+      <div class="t">外币价格 Converted total<b id="fxConverted">—</b></div>
+      <div class="t">外币人均 Converted per person<b id="fxPerPerson">—</b></div>
+      <div class="spacer"></div>
+      <div class="t hint" style="align-self:end;" id="fxNote"></div>
+    </div>
+
     <div class="sc-section-title" style="margin-top:18px;">👤 分摊明细 Per-person breakdown（大人/小孩/婴儿各多少钱）</div>
     <div style="overflow-x:auto;">
     <table class="cost">
@@ -594,7 +615,7 @@
           <span style="font-weight:600;">Total Quotation 报价总额</span>
           <span class="amt" id="sGrand">RM 0.00</span>
         </div>
-        <div class="sc-pp">Per person 人均 <b id="sPerPax">RM 0.00</b> · <span id="sPaxNote2"></span></div>
+        <div class="sc-pp">Per person 人均 <b id="sPerPax">RM 0.00</b> · <span id="sPaxNote2"></span><br><span id="sFxInfo" style="color:var(--accent);"></span></div>
         <div class="sc-note">Sample quotation generated for illustration. Prices shown are made-up figures and not real market rates. Valid for discussion only. 报价仅供参考，最终价格以确认为准。</div>
       </div>
     </div>
@@ -1574,6 +1595,22 @@ function recalc() {
   $("grand").textContent = fmt(grand);
   $("perPaxFinal").textContent = fmt(grand / SP);
 
+  // currency conversion
+  const fxName = $("fxCurrency").value === "__custom_fx"
+    ? ($("fxCustom").value.trim() || "外币")
+    : $("fxCurrency").value;
+  const fxRate = num($("fxRate"));
+  if (fxRate > 0) {
+    const converted = grand * fxRate;
+    $("fxConverted").textContent = fxName + " " + converted.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    $("fxPerPerson").textContent = fxName + " " + (converted / SP).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    $("fxNote").textContent = `按 ${$("fxDate").value ? dateStr($("fxDate").value) : "未填日期"} 汇率：1 MYR = ${fxRate} ${fxName}`;
+  } else {
+    $("fxConverted").textContent = "—";
+    $("fxPerPerson").textContent = "—";
+    $("fxNote").textContent = "";
+  }
+
   // per-person breakdown: shared costs split by person-days, own costs per batch composition
   const bdRows = [];
   let bdTotalCheck = 0;
@@ -1837,12 +1874,23 @@ function renderSummary(t) {
 
   $("sGrand").textContent = fmt(t.grand);
   $("sPerPax").textContent = fmt(t.grand / t.splitCount);
+  // currency info in client card
+  const fxNameS = $("fxCurrency").value === "__custom_fx" ? ($("fxCustom").value.trim() || "外币") : $("fxCurrency").value;
+  const fxRateS = num($("fxRate"));
+  $("sFxInfo").textContent = fxRateS > 0
+    ? `≈ ${fxNameS} ${((t.grand * fxRateS).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} · 汇率 1 MYR = ${fxRateS}${$("fxDate").value ? " (" + dateStr($("fxDate").value) + ")" : ""}`
+    : "";
 }
 
 ["client","clientCompany","dateStart","dateEnd","destination","itinerary","margin",
  "tourTitle","quoteDate","agentName","agentPhone","quoteRefInput","vehicle","transportDays",
  "leaders","manualFlight","splitPax","manualProfit","tipsPerPaxDay","tipsDays","waterPerDay","waterDays",
- "adults","children","infants","infantShare"].forEach(id => $(id).addEventListener("input", recalc));
+ "adults","children","infants","infantShare","fxRate","fxDate"].forEach(id => $(id).addEventListener("input", recalc));
+$("fxCurrency").addEventListener("change", () => {
+  $("fxCustomField").style.display = $("fxCurrency").value === "__custom_fx" ? "" : "none";
+  recalc();
+});
+$("fxCustom").addEventListener("input", recalc);
 $("leaders").addEventListener("change", () => {
   $("leadersCustomField").style.display = $("leaders").value === "__custom" ? "" : "none";
   recalc();
@@ -2029,6 +2077,12 @@ function buildShareText() {
   if (I > 0) lines.push(`• 婴儿 Infant × ${I}: ${BD.bdInfant > 0 ? fmt(BD.bdInfant) + " /人" : "免费"}`);
   lines.push("");
   lines.push("*TOTAL: " + $("grand").textContent + "*");
+  const fxNameW = $("fxCurrency").value === "__custom_fx" ? ($("fxCustom").value.trim() || "外币") : $("fxCurrency").value;
+  const fxRateW = num($("fxRate"));
+  if (fxRateW > 0) {
+    const conv = num($("grand").textContent.replace(/[^\d.,]/g, "").replace(/,/g, "")) * fxRateW;
+    lines.push(`💱 换算: ≈ ${fxNameW} ${conv.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}（汇率 1 MYR = ${fxRateW}${$("fxDate").value ? "，" + dateStr($("fxDate").value) : ""}）`);
+  }
   lines.push("Per person 人均: " + $("perPax").textContent + (SP !== P ? `（按 ${SP} 人平分，团 ${P} 人）` : ` (${P} pax)`));
   lines.push("");
   lines.push("_Sample quotation with made-up figures for illustration only._");
