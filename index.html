@@ -759,39 +759,19 @@ function saveCurrent(isRevision) {
   note = note.trim();
   const list = loadSavedList();
   const now = new Date();
-  if (currentQuoteId) {
-    const rec = list.find(q => q.id === currentQuoteId);
-    if (rec) {
-      // always bump revision on any save so numbering stays sequential: 1 → 2 → 3 …
-      if (isRevision || (rec.rev || 1) >= 1) rec.rev = (rec.rev || 1) + 1;
-      rec.data = collectState();
-      rec.savedAt = now.toISOString();
-      rec.title = $("tourTitle").value.trim() || rec.title;
-      rec.grand = $("grand").textContent;
-      rec.note = note.trim();
-      persistList(list);
-      refreshSavedList();
-      toast(isRevision ? `已保存为 Revise ${rec.rev}` : "已更新保存");
-      return;
-    }
-  }
+  // EVERY save creates a NEW list entry so all revisions stay visible (Revise 1, 2, 3 … unlimited).
+  // Find the previous version of this tour (same title) to continue its numbering.
+  const prev = list.filter(q => q.title === ($("tourTitle").value.trim() || "未命名报价"))
+                   .sort((a, b) => (b.rev || 0) - (a.rev || 0))[0];
   const rec = {
     id: "q" + Date.now(),
-    rev: 1,
+    rev: prev ? (prev.rev || 1) + 1 : 1,
     title: $("tourTitle").value.trim() || "未命名报价",
     grand: $("grand").textContent,
     savedAt: now.toISOString(),
     note: note.trim(),
     data: collectState()
   };
-  // continue the version sequence if this tour was saved before (match by title),
-  // so closing the page / starting fresh doesn't reset numbering back to Revise 1
-  const sameTour = list.filter(q => q.title === rec.title).sort((a, b) => (b.rev || 0) - (a.rev || 0))[0];
-  if (sameTour) {
-    rec.rev = (sameTour.rev || 1) + 1;
-    rec.note = note.trim() || `续接 Revise ${sameTour.rev}`;
-    rec.id = sameTour.id + "_r" + rec.rev + "_" + Date.now();
-  }
   currentQuoteId = rec.id;
   list.unshift(rec);
   persistList(list);
@@ -874,7 +854,7 @@ function exportStandalone() {
   // strip any previously embedded block so versions don't stack.
   // strict pattern: real embedded blocks start with {"cq_standalone" — the similar-looking
   // string literal inside exportStandalone's source must NOT be matched (it would eat the main script).
-  const cleaned = src.replace(/<script id="cq-embedded-data" type="application\/json">\{"cq_standalone"[\s\S]{0,2000000}?"\}"<\/script>/i, "");
+  const cleaned = src.replace(/<script id="cq-embedded-data" type="application\/json">\{"cq_standalone"[\s\S]{0,2000000}?"\}"<\/script>/gi, "");
   if (cleaned.includes('<div class="toast" id="toast">')) {
     out = cleaned.replace('<div class="toast" id="toast">', embed + '\n<div class="toast" id="toast">');
   } else {
@@ -962,7 +942,7 @@ function exportStaff() {
   // source code looks similar but is followed by "${JSON..." not "{...}", so require a JSON object start
   // and a short, single-line block to avoid eating the main script.
   let out = src
-    .replace(/<script id="cq-embedded-data" type="application\/json">\{"cq_standalone"[\s\S]{0,2000000}?"\}"<\/script>/i, "")
+    .replace(/<script id="cq-embedded-data" type="application\/json">\{"cq_standalone"[\s\S]{0,2000000}?"\}"<\/script>/gi, "")
     .replace(/<script id="cq-staff-flag" type="application\/json">\{[\s\S]{0,2000}?\}<\/script>/i, "");
   const cssHide = `<style id="cq-staff-css">
     th.internal, td.internal, .internal-tag { display: none !important; }
@@ -1904,8 +1884,12 @@ refreshSavedList();
 document.addEventListener("input", scheduleDraftSave);
 document.addEventListener("change", scheduleDraftSave);
 window.addEventListener("load", () => {
-  // standalone exported file: embedded data takes priority over local draft
-  const embedEl = document.getElementById("cq-embedded-data");
+  // standalone exported file: embedded data takes priority over local draft.
+  // If multiple embed blocks exist (older buggy exports stacked them), use the LAST one — it's the newest.
+  const embedEls = document.querySelectorAll('script[id="cq-embedded-data"]');
+  const embedEl = embedEls.length ? embedEls[embedEls.length - 1] : null;
+  // remove all but the last so subsequent re-exports stay clean
+  embedEls.forEach((el, i) => { if (i < embedEls.length - 1) el.remove(); });
   if (embedEl) {
     let payload = null;
     try {
