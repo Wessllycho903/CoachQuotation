@@ -186,9 +186,20 @@
       <label class="field">负责人电话 Contact<input id="agentPhone" type="text" placeholder="e.g. +60 12-345 6789"></label>
     </div>
     <div class="grid cols-5" style="margin-top:14px;">
+      <label class="field">领队 Tour leaders（仅记录，不影响报价）<input id="leaderCount" type="number" min="0" step="1" placeholder="0 = 无领队"></label>
+      <label class="field">团性质 Tour type（仅记录）
+        <select id="tourType">
+          <option value="">— 请选择 —</option>
+          <option value="品质团">品质团（不购物）</option>
+          <option value="购物团">购物团</option>
+          <option value="半购物团">半购物团</option>
+        </select>
+      </label>
       <label class="field">成人 Adults<input id="adults" type="number" min="0" step="1"></label>
       <label class="field">小孩 Children (2-11岁)<input id="children" type="number" min="0" step="1"></label>
       <label class="field">婴儿 Infants (0-2岁)<input id="infants" type="number" min="0" step="1"></label>
+    </div>
+    <div class="grid cols-5" style="margin-top:14px;">
       <label class="field">总人数 Total pax（自动）<input id="pax" type="number" min="1" value="10" readonly style="background:var(--accent-soft);font-weight:600;"></label>
       <label class="field">婴儿平摊车费 Infant shares transport
         <select id="infantShare">
@@ -591,6 +602,8 @@
           <div><span>Destination 目的地</span><b id="sDest">—</b></div>
           <div><span>Vehicle 车型</span><b id="sVehicle">—</b></div>
           <div><span>人数 Pax</span><b id="sPaxNote">—</b></div>
+          <div><span>领队 Tour leaders</span><b id="sLeaderCount">—</b></div>
+          <div><span>团性质 Tour type</span><b id="sTourType">—</b></div>
         </div>
         <div id="sReqs"></div>
         <div class="sc-section-title">✈ 航班 Flights</div>
@@ -667,7 +680,30 @@ function fmtPretty(v) {
 }
 function initPrettyDates() {
   document.querySelectorAll('input[type="date"]').forEach(inp => {
-    if (inp.dataset.pretty === "1") return;
+    if (inp.dataset.pretty === "1") {
+      // already wrapped (standalone/staff snapshot): addEventListener does NOT survive
+      // serialization, so re-attach the openPicker/sync listeners to the existing show input.
+      const existingShow = inp.parentNode.querySelector(".date-show");
+      if (existingShow) {
+        const sync2 = () => { existingShow.value = fmtPretty(inp.value); };
+        sync2();
+        inp.addEventListener("change", sync2);
+        inp.addEventListener("input", sync2);
+        const openPicker2 = () => {
+          try {
+            if (inp.showPicker) { inp.showPicker(); return; }
+          } catch {}
+          inp.style.opacity = "1";
+          inp.style.pointerEvents = "auto";
+          inp.focus();
+          setTimeout(() => { inp.style.opacity = ""; inp.style.pointerEvents = ""; }, 300);
+        };
+        existingShow.addEventListener("click", openPicker2);
+        existingShow.addEventListener("mousedown", openPicker2);
+        existingShow.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPicker2(); } });
+      }
+      return;
+    }
     inp.dataset.pretty = "1";
     inp.classList.add("date-real");
     const wrap = document.createElement("div");
@@ -684,8 +720,20 @@ function initPrettyDates() {
     sync();
     inp.addEventListener("change", sync);
     inp.addEventListener("input", sync);
-    show.addEventListener("click", () => { try { inp.showPicker && inp.showPicker(); } catch { inp.focus(); } });
-    show.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); try { inp.showPicker && inp.showPicker(); } catch { inp.focus(); } } });
+    // showPicker() requires a user gesture; clicking the text field counts.
+    // Fallback: briefly make the real input visible & focused so the native picker opens.
+    const openPicker = () => {
+      try {
+        if (inp.showPicker) { inp.showPicker(); return; }
+      } catch {}
+      inp.style.opacity = "1";
+      inp.style.pointerEvents = "auto";
+      inp.focus();
+      setTimeout(() => { inp.style.opacity = ""; inp.style.pointerEvents = ""; }, 300);
+    };
+    show.addEventListener("click", openPicker);
+    show.addEventListener("mousedown", openPicker);
+    show.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPicker(); } });
   });
 }
 document.addEventListener("DOMContentLoaded", initPrettyDates);
@@ -1062,9 +1110,9 @@ window.delRow = btn => {
 };
 function renumber(tbody) {
   if (!tbody) return;
-  // Day numbers follow row order by default (row 1 = day 1).
-  // Same-date rows share the same day number (e.g. two vehicles on one day),
-  // but out-of-order dates do NOT resequence rows.
+  // Day numbers strictly follow row order (row 1 = day 1, row 2 = day 2 …).
+  // Same-date rows (two vehicles on one day) all show the same day number as their group,
+  // which is derived from the first row of that date's position.
   const trs = Array.from(tbody.querySelectorAll("tr"));
   const dateSel = trs.some(tr => tr.querySelector(".t_date"))
     ? ".t_date"
@@ -1073,24 +1121,49 @@ function renumber(tbody) {
     trs.forEach((tr, i) => { const b = tr.querySelector(".day-badge"); if (b) b.textContent = `第 ${i + 1} 天`; });
     return;
   }
-  const dateToDay = {}; // first appearance order
-  trs.forEach(tr => {
+  // assign day numbers by first-appearance of each date, counting rows (not unique dates)
+  const dateCounts = {}; // date → how many rows already assigned
+  const dateDay = {};    // date → day number (first appearance row index + 1 - prior rows)
+  let rowDay = [];
+  trs.forEach((tr, i) => {
     const v = tr.querySelector(dateSel)?.value;
-    if (v && !(v in dateToDay)) dateToDay[v] = Object.keys(dateToDay).length + 1;
+    if (!v) { rowDay.push(i + 1); return; }
+    if (!(v in dateDay)) dateDay[v] = i + 1;
+    rowDay.push(dateDay[v]);
   });
   trs.forEach((tr, i) => {
     const b = tr.querySelector(".day-badge");
     if (!b) return;
-    const v = tr.querySelector(dateSel)?.value;
-    if (v && dateToDay[v] !== undefined) {
-      b.textContent = `第 ${dateToDay[v]} 天`;
-    } else {
-      b.textContent = `第 ${i + 1} 天`;
-    }
+    b.textContent = `第 ${rowDay[i]} 天`;
   });
 }
 function renumberAll() {
   ["transportRows","hotelRows","guideRows","mealRows","accRows"].forEach(id => renumber($(id)));
+}
+
+// ---------- date auto-cascade: editing one row's date shifts the following rows (+1 day each) ----------
+function pad2(n) { return String(n).padStart(2, "0"); }
+function addDays(dateStr, n) {
+  if (!dateStr) return "";
+  // build the shifted date in LOCAL time (toISOString would shift by timezone and lose a day)
+  const d = new Date(dateStr + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+function cascadeDates(tbody, dateCls, changedRow) {
+  const trs = Array.from(tbody.querySelectorAll("tr"));
+  const idx = trs.indexOf(changedRow);
+  if (idx < 0) return;
+  const base = changedRow.querySelector(dateCls)?.value;
+  if (!base) return; // nothing to cascade from
+  for (let i = idx + 1; i < trs.length; i++) {
+    const inp = trs[i].querySelector(dateCls);
+    if (!inp) continue;
+    // only auto-shift rows that follow the edited one
+    inp.value = addDays(base, i - idx);
+    const show = inp.parentNode.querySelector(".date-show");
+    if (show) show.value = fmtPretty(inp.value);
+  }
 }
 function addRowTo(tbodyId, rowHtml) {
   $(tbodyId).insertAdjacentHTML("beforeend", rowHtml());
@@ -1249,6 +1322,7 @@ const mealRowHtml = () => `
     ${dayCell()}
     <td><input class="m_date" type="date"></td>
     <td>
+      <input class="m_bf_menu" type="text" placeholder="吃什么餐（如：中餐自助）" style="margin-bottom:4px;">
       <div style="display:flex;gap:4px;align-items:center;">
         <input class="num m_bf" type="number" min="0" step="0.01" style="width:60px;" title="早餐大人价">
         <input class="num m_bf_c" type="number" min="0" step="0.01" style="width:60px;" title="早餐小孩价">
@@ -1256,6 +1330,7 @@ const mealRowHtml = () => `
       </div>
     </td>
     <td>
+      <input class="m_lunch_menu" type="text" placeholder="吃什么餐（如：娘惹菜）" style="margin-bottom:4px;">
       <div style="display:flex;gap:4px;align-items:center;">
         <input class="num m_lunch" type="number" min="0" step="0.01" style="width:60px;" title="午餐大人价">
         <input class="num m_lunch_c" type="number" min="0" step="0.01" style="width:60px;" title="午餐小孩价">
@@ -1263,6 +1338,7 @@ const mealRowHtml = () => `
       </div>
     </td>
     <td>
+      <input class="m_dinner_menu" type="text" placeholder="吃什么餐（如：海鲜餐）" style="margin-bottom:4px;">
       <div style="display:flex;gap:4px;align-items:center;">
         <input class="num m_dinner" type="number" min="0" step="0.01" style="width:60px;" title="晚餐大人价">
         <input class="num m_dinner_c" type="number" min="0" step="0.01" style="width:60px;" title="晚餐小孩价">
@@ -1737,6 +1813,8 @@ function renderSummary(t) {
   $("quoteRef").textContent = "Quotation ref. " + quoteRefValue();
   $("sPaxNote").textContent = `${t.A}大 ${t.C}小 ${t.I}婴 · 共 ${t.paxCount} pax`;
   $("sPaxNote2").textContent = `${t.A} 大人 ${t.C} 小孩 ${t.I} 婴儿 · 团 ${t.paxCount} 人`;
+  $("sLeaderCount").textContent = $("leaderCount").value ? $("leaderCount").value + " 位领队" : "—";
+  $("sTourType").textContent = $("tourType").value || "—";
   const qrec = currentQuoteId ? loadSavedList().find(q => q.id === currentQuoteId) : null;
   if (qrec && $("quoteRef")) {
     $("quoteRef").textContent = "Quotation ref. " + quoteRefValue() + ` · Revise ${qrec.rev}`;
@@ -1808,11 +1886,14 @@ function renderSummary(t) {
   $("sMeals").innerHTML = mRows.length ? mRows.map((tr, i) => {
     const bf = num(tr.querySelector(".m_bf")), lunch = num(tr.querySelector(".m_lunch")), dinner = num(tr.querySelector(".m_dinner"));
     const bfC = num(tr.querySelector(".m_bf_c")), lunchC = num(tr.querySelector(".m_lunch_c")), dinnerC = num(tr.querySelector(".m_dinner_c"));
+    const bfMenu = tr.querySelector(".m_bf_menu")?.value.trim() || "";
+    const lunchMenu = tr.querySelector(".m_lunch_menu")?.value.trim() || "";
+    const dinnerMenu = tr.querySelector(".m_dinner_menu")?.value.trim() || "";
     const parts = [];
     const mealMode = (sel) => tr.querySelector(sel)?.value === "tb" ? "桌/总" : "人头";
-    if (bf || bfC) parts.push(`早餐 RM${bf.toLocaleString()}/${bfC.toLocaleString()}（${mealMode(".m_bf_mode")}）`);
-    if (lunch || lunchC) parts.push(`午餐 RM${lunch.toLocaleString()}/${lunchC.toLocaleString()}（${mealMode(".m_lunch_mode")}）`);
-    if (dinner || dinnerC) parts.push(`晚餐 RM${dinner.toLocaleString()}/${dinnerC.toLocaleString()}（${mealMode(".m_dinner_mode")}）`);
+    if (bf || bfC) parts.push(`早餐${bfMenu ? "（" + bfMenu + "）" : ""} RM${bf.toLocaleString()}/${bfC.toLocaleString()}（${mealMode(".m_bf_mode")}）`);
+    if (lunch || lunchC) parts.push(`午餐${lunchMenu ? "（" + lunchMenu + "）" : ""} RM${lunch.toLocaleString()}/${lunchC.toLocaleString()}（${mealMode(".m_lunch_mode")}）`);
+    if (dinner || dinnerC) parts.push(`晚餐${dinnerMenu ? "（" + dinnerMenu + "）" : ""} RM${dinner.toLocaleString()}/${dinnerC.toLocaleString()}（${mealMode(".m_dinner_mode")}）`);
     const d = `<b>第 ${i + 1} 天</b> ${dateStr(tr.querySelector(".m_date").value)} · ${parts.join(" / ") || "—"}`;
     return `<tr><td>${d}</td><td>${fmt(mealLine(tr))}</td></tr>`;
   }).join("") : `<tr><td>—</td><td>—</td></tr>`;
@@ -1885,7 +1966,7 @@ function renderSummary(t) {
 ["client","clientCompany","dateStart","dateEnd","destination","itinerary","margin",
  "tourTitle","quoteDate","agentName","agentPhone","quoteRefInput","vehicle","transportDays",
  "leaders","manualFlight","splitPax","manualProfit","tipsPerPaxDay","tipsDays","waterPerDay","waterDays",
- "adults","children","infants","infantShare","fxRate","fxDate"].forEach(id => $(id).addEventListener("input", recalc));
+ "adults","children","infants","infantShare","fxRate","fxDate","leaderCount","tourType"].forEach(id => $(id).addEventListener("input", recalc));
 $("fxCurrency").addEventListener("change", () => {
   $("fxCustomField").style.display = $("fxCurrency").value === "__custom_fx" ? "" : "none";
   recalc();
@@ -1931,6 +2012,32 @@ refreshSavedList();
 });
 document.addEventListener("input", scheduleDraftSave);
 document.addEventListener("change", scheduleDraftSave);
+
+// date auto-cascade: changing a date shifts subsequent dates in the same table (+1 day each)
+const CASCADE_MAP = {
+  transportRows: ".t_date",
+  hotelRows: ".h_date",
+  guideRows: ".g_date",
+  mealRows: ".m_date",
+  accRows: ".a_date"
+};
+// cascade listens on 'input' only — Chrome's date picker fires 'input' once per pick.
+// ('change' also fires and would double-run, so we deliberately don't listen to it.)
+const cascadeDone = new WeakMap();
+Object.entries(CASCADE_MAP).forEach(([tid, cls]) => {
+  $(tid).addEventListener("input", e => {
+    if (!e.target.classList.contains(cls.slice(1))) return;
+    const row = e.target.closest("tr");
+    if (!row) return;
+    const newDate = e.target.value;
+    if (cascadeDone.get(row) === newDate) return; // dedupe same value
+    cascadeDone.set(row, newDate);
+    cascadeDates($(tid), cls, row);
+    recalc();
+    renumber($(tid));
+    scheduleDraftSave();
+  });
+});
 window.addEventListener("load", () => {
   // standalone exported file: embedded data takes priority over local draft.
   // If multiple embed blocks exist (older buggy exports stacked them), use the LAST one — it's the newest.
@@ -2033,11 +2140,14 @@ function buildShareText() {
   lines.push("*🍽 餐食 Meals*");
   Array.from($("mealRows").querySelectorAll("tr")).forEach((tr, i) => {
     const bf = num(tr.querySelector(".m_bf")), lunch = num(tr.querySelector(".m_lunch")), dinner = num(tr.querySelector(".m_dinner"));
+    const bfMenu = tr.querySelector(".m_bf_menu")?.value.trim() || "";
+    const lunchMenu = tr.querySelector(".m_lunch_menu")?.value.trim() || "";
+    const dinnerMenu = tr.querySelector(".m_dinner_menu")?.value.trim() || "";
     const parts = [];
     const mealMode = (sel) => tr.querySelector(sel)?.value === "tb" ? "桌/总" : "人头";
-    if (bf) parts.push(`早餐RM${bf.toLocaleString()}（${mealMode(".m_bf_mode")}）`);
-    if (lunch) parts.push(`午餐RM${lunch.toLocaleString()}（${mealMode(".m_lunch_mode")}）`);
-    if (dinner) parts.push(`晚餐RM${dinner.toLocaleString()}（${mealMode(".m_dinner_mode")}）`);
+    if (bf) parts.push(`早餐${bfMenu ? "（" + bfMenu + "）" : ""}RM${bf.toLocaleString()}（${mealMode(".m_bf_mode")}）`);
+    if (lunch) parts.push(`午餐${lunchMenu ? "（" + lunchMenu + "）" : ""}RM${lunch.toLocaleString()}（${mealMode(".m_lunch_mode")}）`);
+    if (dinner) parts.push(`晚餐${dinnerMenu ? "（" + dinnerMenu + "）" : ""}RM${dinner.toLocaleString()}（${mealMode(".m_dinner_mode")}）`);
     lines.push(`• 第${i + 1}天 ${dateStr(tr.querySelector(".m_date").value)}: ${parts.join(" / ") || "—"} — ${fmt(mealLine(tr))}`);
   });
   lines.push("");
